@@ -2,6 +2,7 @@
 // audio clock (sample-accurate); requestAnimationFrame lights each beat square
 // when the audio clock reaches that click's time.
 import { holdReload as defaultHoldReload } from './reload-guard.js'
+import { audio as defaultAudio } from './audio.js'
 
 export const LOOKAHEAD_MS = 25
 export const SCHEDULE_AHEAD_S = 0.1
@@ -28,7 +29,8 @@ export function planBeats({ nextTime, beat, until, bpm, beatsPerBar }) {
 export function createMetronome({
   getSettings,
   onBeat,
-  createContext = () => new AudioContext(),
+  // The app's shared AudioContext (lib/audio.js).
+  audio = defaultAudio,
   // A new release must not reload the page mid-tune: hold it until the metronome stops.
   holdReload = defaultHoldReload,
 }) {
@@ -78,7 +80,8 @@ export function createMetronome({
     async start() {
       if (timer) return true
       const thisRun = ++run
-      ctx ??= createContext()
+      // Before any await, while still inside the tap: iOS opens the audio output only there.
+      ctx = audio.unlock()
       await ctx.resume()
       if (thisRun !== run) return Boolean(timer)
       beat = 0
@@ -100,10 +103,19 @@ export function createMetronome({
       releaseReload?.()
       releaseReload = undefined
     },
+    /** Unmuting: reopens the audio output, which iOS may have closed while nothing played. Call in the tap. */
+    unlock() {
+      if (!timer) return
+      const c = audio.unlock()
+      if (c === ctx) return
+      // The old context was broken and replaced: carry on from the current beat on the new clock.
+      ctx = c
+      queue = []
+      nextTime = ctx.currentTime + 0.05
+    },
+    /** Stops; the shared AudioContext stays open for the next tune. */
     destroy() {
       this.stop()
-      ctx?.close()
-      ctx = undefined
     },
   }
 }
