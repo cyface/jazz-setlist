@@ -149,4 +149,23 @@ describe('createMetronome sound', () => {
     metronome.destroy()
     expect(ctx.close).not.toHaveBeenCalled()
   })
+
+  it('moves to the new context when unmuting replaces a broken one, still clicking', async () => {
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const contexts = [fakeContext(), fakeContext()]
+    let unlocks = 0
+    const metronome = createMetronome({
+      getSettings: () => ({ bpm: 120, beatsPerBar: 4, accent: 'one', sound: true }),
+      onBeat() {},
+      audio: { unlock: () => contexts[Math.min(unlocks++, 1)] },
+      holdReload: () => () => {},
+    })
+    await metronome.start()
+    metronome.unlock()
+    contexts[1].currentTime = 0.01
+    await new Promise((r) => setTimeout(r, 40))
+    expect(contexts[1].oscillators).toBeGreaterThan(0)
+    metronome.destroy()
+  })
 })

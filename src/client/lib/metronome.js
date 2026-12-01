@@ -105,7 +105,13 @@ export function createMetronome({
     },
     /** Unmuting: reopens the audio output, which iOS may have closed while nothing played. Call in the tap. */
     unlock() {
-      if (timer) audio.unlock()
+      if (!timer) return
+      const c = audio.unlock()
+      if (c === ctx) return
+      // The old context was broken and replaced: carry on from the current beat on the new clock.
+      ctx = c
+      queue = []
+      nextTime = ctx.currentTime + 0.05
     },
     /** Stops; the shared AudioContext stays open for the next tune. */
     destroy() {
