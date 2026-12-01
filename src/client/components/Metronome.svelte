@@ -34,6 +34,11 @@
   }
 
   const toggle = () => (playing ? stop() : start())
+
+  function toggleSound() {
+    session.soundOverride = !sound
+    if (session.soundOverride) metronome.unlock()
+  }
   const nudge = (delta) => (bpm = Math.min(400, Math.max(20, bpm + delta)))
 
   function onKeydown(e) {
@@ -81,7 +86,7 @@
         aria-pressed={!sound}
         aria-label="Mute metronome"
         title={sound ? 'Mute (the beat lights keep flashing)' : 'Unmute'}
-        onclick={() => (session.soundOverride = !sound)}
+        onclick={toggleSound}
       >
         <Icon name={sound ? 'sound' : 'muted'} />
       </button>

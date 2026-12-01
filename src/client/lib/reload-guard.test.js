@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createReloadGuard } from './reload-guard.js'
 import { createMetronome } from './metronome.js'
+import { createAudio } from './audio.js'
 
 describe('createReloadGuard', () => {
   it('reloads right away when nothing holds it', () => {
@@ -42,7 +43,17 @@ describe('metronome holds reloads while playing', () => {
       start() {},
       stop() {},
     })
-    return { currentTime: 0, destination: {}, resume: async () => {}, close() {}, createOscillator: node, createGain: node }
+    return {
+      currentTime: 0,
+      destination: {},
+      sampleRate: 48000,
+      resume: async () => {},
+      close() {},
+      createOscillator: node,
+      createGain: node,
+      createBufferSource: node,
+      createBuffer: () => ({}),
+    }
   }
 
   const setup = () => {
@@ -53,7 +64,7 @@ describe('metronome holds reloads while playing', () => {
     const metronome = createMetronome({
       getSettings: () => ({ bpm: 120, beatsPerBar: 4, accent: 'one' }),
       onBeat() {},
-      createContext: fakeContext,
+      audio: createAudio(fakeContext),
       holdReload: guard.hold,
     })
     return { reload, guard, metronome }

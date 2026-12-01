@@ -2,8 +2,12 @@ import { mount } from 'svelte'
 import App from './App.svelte'
 import './app.css'
 import { requestReload } from './lib/reload-guard.js'
+import { audio } from './lib/audio.js'
 
 mount(App, { target: document.getElementById('app') })
+
+// Any tap starts the shared AudioContext, so the metronome's first click comes right away (lib/audio.js).
+audio.warmOnGestures()
 
 // The service worker (vite-plugin-pwa, autoUpdate) exists only in production builds.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

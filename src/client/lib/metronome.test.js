@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMetronome, isAccent, planBeats, tapTempo } from './metronome.js'
+import { createAudio } from './audio.js'
 
 describe('planBeats', () => {
   it('schedules every beat before the horizon at the tempo spacing', () => {
@@ -65,23 +66,41 @@ describe('createMetronome sound', () => {
       start() {},
       stop() {},
     })
-    const ctx = { currentTime: 0, destination: {}, oscillators: 0, resume: async () => {}, close() {}, createGain: node }
+    const ctx = {
+      currentTime: 0,
+      destination: {},
+      sampleRate: 48000,
+      state: 'suspended',
+      oscillators: 0,
+      unlocks: 0,
+      resume: async () => {},
+      close() {},
+      createGain: node,
+      createBuffer: () => ({}),
+    }
     ctx.createOscillator = () => (ctx.oscillators++, node())
+    ctx.createBufferSource = () => (ctx.unlocks++, node())
     return ctx
   }
 
-  async function play(sound) {
-    let frame
-    vi.stubGlobal('requestAnimationFrame', (fn) => ((frame = fn), 1))
+  function setup(settings) {
+    vi.stubGlobal('requestAnimationFrame', () => 1)
     vi.stubGlobal('cancelAnimationFrame', () => {})
     const ctx = fakeContext()
     const beats = []
     const metronome = createMetronome({
-      getSettings: () => ({ bpm: 120, beatsPerBar: 4, accent: 'one', sound }),
+      getSettings: () => ({ bpm: 120, beatsPerBar: 4, accent: 'one', ...settings }),
       onBeat: (b) => beats.push(b),
-      createContext: () => ctx,
+      audio: createAudio(() => ctx),
       holdReload: () => () => {},
     })
+    return { ctx, beats, metronome }
+  }
+
+  async function play(sound) {
+    let frame
+    const { ctx, beats, metronome } = setup({ sound })
+    vi.stubGlobal('requestAnimationFrame', (fn) => ((frame = fn), 1))
     await metronome.start()
     ctx.currentTime = 0.06 // past the first click
     frame()
@@ -99,5 +118,35 @@ describe('createMetronome sound', () => {
     const { oscillators, beats } = await play(false)
     expect(oscillators).toBe(0)
     expect(beats).toEqual([0, -1])
+  })
+
+  it('opens the audio output inside the tap that starts it, even when muted', async () => {
+    const { ctx, metronome } = setup({ sound: false })
+    const started = metronome.start()
+    expect(ctx.unlocks).toBe(1) // before the first await
+    await started
+    metronome.destroy()
+  })
+
+  it('reopens the audio output when unmuted while playing, and clicks again', async () => {
+    const settings = { sound: false }
+    const { ctx, metronome } = setup(settings)
+    await metronome.start()
+    expect(ctx.oscillators).toBe(0)
+    settings.sound = true
+    metronome.unlock()
+    expect(ctx.unlocks).toBe(2)
+    ctx.currentTime = 1
+    await new Promise((r) => setTimeout(r, 40)) // one scheduler tick
+    expect(ctx.oscillators).toBeGreaterThan(0)
+    metronome.destroy()
+  })
+
+  it('keeps the shared context open for the next tune', async () => {
+    const { ctx, metronome } = setup({ sound: true })
+    ctx.close = vi.fn()
+    await metronome.start()
+    metronome.destroy()
+    expect(ctx.close).not.toHaveBeenCalled()
   })
 })
