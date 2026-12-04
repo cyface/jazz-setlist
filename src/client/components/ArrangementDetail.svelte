@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte'
+  import { api } from '../lib/api.js'
   import { connection } from '../lib/connection.svelte.js'
   import { editTuneHref } from '../lib/router.js'
   import Metronome from './Metronome.svelte'
@@ -13,6 +14,17 @@
 
   // A tune saved for offline use before documents existed has none.
   const documents = $derived(arrangement.documents ?? [])
+
+  /** A tempo nudged on the metronome is the tune's tempo from now on. Offline it stays a nudge. */
+  async function saveTempo(tempo) {
+    try {
+      const saved = await api.setTempo(arrangement.id, tempo)
+      // The list row and the next visit to this tune show it too.
+      arrangement.tempo = saved.tempo
+    } catch {
+      // Offline or failed: the metronome keeps the nudged tempo until the tune is opened again.
+    }
+  }
 </script>
 
 <article class="detail">
@@ -30,12 +42,21 @@
   </header>
 
   {#key arrangement.id}
-    <Metronome tempo={arrangement.tempo} beatsPerBar={arrangement.beatsPerBar} />
+    <Metronome
+      tempo={arrangement.tempo}
+      beatsPerBar={arrangement.beatsPerBar}
+      accent={arrangement.accent}
+      countIn={arrangement.countIn}
+      onTempoChange={saveTempo}
+    />
   {/key}
 
   <TuneBadges {arrangement} />
-  {#if arrangement.drumsEntry === 'later' && arrangement.drumsEntryNote}
-    <p class="entry-note"><strong>Drums come in:</strong> {arrangement.drumsEntryNote}</p>
+  {#if arrangement.drumsEntry !== 'top' && arrangement.drumsEntryNote}
+    <p class="entry-note">
+      <strong>{arrangement.drumsEntry === 'solo_intro' ? 'Drum solo intro:' : 'Drums come in:'}</strong>
+      {arrangement.drumsEntryNote}
+    </p>
   {/if}
 
   <section>

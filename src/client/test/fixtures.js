@@ -13,6 +13,8 @@ export const tune = (title, extra = {}) => ({
   drumImplement: 'sticks',
   drumsEntry: 'top',
   drumsEntryNote: null,
+  accent: 'one',
+  countIn: '1-2-3-4',
   soloOrder: [],
   notes: null,
   documents: [],

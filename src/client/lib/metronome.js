@@ -6,10 +6,10 @@ import { audio as defaultAudio } from './audio.js'
 
 export const LOOKAHEAD_MS = 25
 export const SCHEDULE_AHEAD_S = 0.1
-export const ACCENTS = ['one', 'two-four']
 
+/** `accent`: a tune's accent (ACCENTS in attributes.js); 2 and 4 needs an even number of beats per bar. */
 export function isAccent(beat, beatsPerBar, accent) {
-  if (accent === 'two-four' && beatsPerBar % 2 === 0) return beat % 2 === 1
+  if (accent === 'two_four' && beatsPerBar % 2 === 0) return beat % 2 === 1
   return beat === 0
 }
 
@@ -26,9 +26,19 @@ export function planBeats({ nextTime, beat, until, bpm, beatsPerBar }) {
   return { events, nextTime: time, beat: b }
 }
 
+/** Whether the audio clock stood still while the app was in the background: the OS paused the sound
+    (iOS does when another app opens), though the scheduler would carry on as if it were playing. */
+export function pausedWhileHidden({ audioElapsed, wallElapsed }) {
+  return wallElapsed > 1 && audioElapsed < wallElapsed / 2
+}
+
 export function createMetronome({
   getSettings,
   onBeat,
+  // Called when the metronome stops by itself (the OS paused the audio), not on stop().
+  onStop = () => {},
+  doc = globalThis.document,
+  now = () => performance.now(),
   // The app's shared AudioContext (lib/audio.js).
   audio = defaultAudio,
   // A new release must not reload the page mid-tune: hold it until the metronome stops.
@@ -43,6 +53,53 @@ export function createMetronome({
   let queue = []
   // Counts starts and stops, so a start that waited on the audio context gives way to a later start or stop.
   let run = 0
+  // The audio and wall clocks when the app went to the background while playing.
+  let hiddenAt = null
+
+  /** The OS suspended or interrupted the audio (another app, a call, the lock screen): stop, so the
+      play button doesn't stay on "stop" with nothing playing. */
+  function halt() {
+    if (!timer) return
+    stopPlaying()
+    onStop()
+  }
+
+  const onStateChange = () => {
+    if (ctx.state !== 'running') halt()
+  }
+
+  /** Follows `c` for suspends and interruptions instead of the previous context. */
+  function watch(c) {
+    ctx?.removeEventListener?.('statechange', onStateChange)
+    ctx = c
+    ctx.addEventListener?.('statechange', onStateChange)
+  }
+
+  function onVisibilityChange() {
+    if (!timer) return
+    if (doc.visibilityState === 'hidden') {
+      hiddenAt = { audio: ctx.currentTime, wall: now() }
+      return
+    }
+    const since = hiddenAt
+    hiddenAt = null
+    if (ctx.state !== 'running') return halt()
+    if (since && pausedWhileHidden({ audioElapsed: ctx.currentTime - since.audio, wallElapsed: (now() - since.wall) / 1000 })) halt()
+  }
+  doc?.addEventListener('visibilitychange', onVisibilityChange)
+
+  function stopPlaying() {
+    run++
+    clearInterval(timer)
+    timer = undefined
+    cancelAnimationFrame(frame)
+    queue = []
+    hiddenAt = null
+    ctx?.removeEventListener?.('statechange', onStateChange)
+    onBeat(-1)
+    releaseReload?.()
+    releaseReload = undefined
+  }
 
   function click(time, accent) {
     const osc = ctx.createOscillator()
@@ -81,9 +138,10 @@ export function createMetronome({
       if (timer) return true
       const thisRun = ++run
       // Before any await, while still inside the tap: iOS opens the audio output only there.
-      ctx = audio.unlock()
-      await ctx.resume()
+      const c = audio.unlock()
+      await c.resume()
       if (thisRun !== run) return Boolean(timer)
+      watch(c)
       beat = 0
       queue = []
       nextTime = ctx.currentTime + 0.05
@@ -94,14 +152,7 @@ export function createMetronome({
       return true
     },
     stop() {
-      run++
-      clearInterval(timer)
-      timer = undefined
-      cancelAnimationFrame(frame)
-      queue = []
-      onBeat(-1)
-      releaseReload?.()
-      releaseReload = undefined
+      stopPlaying()
     },
     /** Unmuting: reopens the audio output, which iOS may have closed while nothing played. Call in the tap. */
     unlock() {
@@ -109,13 +160,14 @@ export function createMetronome({
       const c = audio.unlock()
       if (c === ctx) return
       // The old context was broken and replaced: carry on from the current beat on the new clock.
-      ctx = c
+      watch(c)
       queue = []
       nextTime = ctx.currentTime + 0.05
     },
     /** Stops; the shared AudioContext stays open for the next tune. */
     destroy() {
-      this.stop()
+      stopPlaying()
+      doc?.removeEventListener('visibilitychange', onVisibilityChange)
     },
   }
 }

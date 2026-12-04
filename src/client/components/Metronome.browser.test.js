@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-svelte'
 import { page } from 'vitest/browser'
 import Metronome from './Metronome.svelte'
 import { session } from '../lib/session.svelte.js'
+import { audio } from '../lib/audio.js'
 import { resolvePreferences } from '../../shared/preferences.js'
 
 // A fake shared AudioContext (lib/audio.js) whose clock runs in real time.
@@ -17,13 +18,11 @@ vi.mock('../lib/audio.js', async (importOriginal) => {
     stop() {},
   })
   const started = performance.now()
-  const ctx = {
+  // An EventTarget, so the metronome can follow its state changes.
+  const ctx = Object.assign(new EventTarget(), {
     state: 'suspended',
     sampleRate: 48000,
     destination: {},
-    get currentTime() {
-      return (performance.now() - started) / 1000
-    },
     resume: async () => {
       ctx.state = 'running'
     },
@@ -31,7 +30,8 @@ vi.mock('../lib/audio.js', async (importOriginal) => {
     createOscillator: () => (counts.oscillators++, node()),
     createBufferSource: () => (counts.silentBuffers++, node()),
     createBuffer: () => ({}),
-  }
+  })
+  Object.defineProperty(ctx, 'currentTime', { get: () => (performance.now() - started) / 1000 })
   return { createAudio, audio: createAudio(() => ctx) }
 })
 
@@ -55,5 +55,57 @@ describe('Metronome sound', () => {
     expect(counts.silentBuffers).toBe(2) // the unmute tap reopened the audio output
     await expect.poll(() => counts.oscillators).toBeGreaterThan(0)
     await page.getByRole('button', { name: 'Stop metronome' }).click()
+  })
+})
+
+describe('Metronome tune settings', () => {
+  beforeEach(() => {
+    session.preferences = resolvePreferences({ sound: false })
+    session.soundOverride = null
+  })
+
+  it('shows the count-in, and has no accent buttons (the tune sets its accent)', async () => {
+    const screen = await render(Metronome, { tempo: 120, countIn: '1-2-1-2-3' })
+    await expect.element(screen.getByText(/Count in/)).toHaveTextContent('Count in 1-2-1-2-3')
+    await expect.element(screen.getByRole('button', { name: 'Mute metronome' })).toBeVisible()
+    await expect.element(screen.getByRole('group', { name: 'Accent' })).not.toBeInTheDocument()
+  })
+
+  it("lights the tune's accent: 2 and 4", async () => {
+    const screen = await render(Metronome, { tempo: 120, accent: 'two_four' })
+    const accented = [...screen.container.querySelectorAll('.beat')].map((b) => b.classList.contains('accent'))
+    expect(accented).toEqual([false, true, false, true])
+  })
+
+  it('reports nudges once they settle, as one tempo change', async () => {
+    const onTempoChange = vi.fn()
+    const screen = await render(Metronome, { tempo: 120, onTempoChange })
+    for (let i = 0; i < 3; i++) await screen.getByRole('button', { name: 'Faster' }).click()
+    await expect.element(screen.getByText('123')).toBeVisible()
+    expect(onTempoChange).not.toHaveBeenCalled()
+    await expect.poll(() => onTempoChange.mock.calls, { timeout: 3000 }).toEqual([[123]])
+  })
+
+  it('reports a pending nudge right away when the tune is left', async () => {
+    const onTempoChange = vi.fn()
+    const screen = await render(Metronome, { tempo: 120, onTempoChange })
+    await screen.getByRole('button', { name: 'Slower' }).click()
+    screen.unmount()
+    expect(onTempoChange).toHaveBeenCalledWith(119)
+  })
+
+  it('shows as stopped when the OS interrupts the audio, so one tap starts it again', async () => {
+    const screen = await render(Metronome, { tempo: 120 })
+    await screen.getByRole('button', { name: 'Start metronome' }).click()
+    await expect.element(screen.getByRole('button', { name: 'Stop metronome' })).toBeVisible()
+
+    const ctx = audio.context()
+    ctx.state = 'interrupted'
+    ctx.dispatchEvent(new Event('statechange'))
+    await expect.element(screen.getByRole('button', { name: 'Start metronome' })).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Start metronome' }).click()
+    await expect.element(screen.getByRole('button', { name: 'Stop metronome' })).toBeVisible()
+    await screen.getByRole('button', { name: 'Stop metronome' }).click()
   })
 })

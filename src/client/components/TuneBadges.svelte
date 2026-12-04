@@ -12,6 +12,8 @@
   const drumSolos = $derived(arrangement.soloOrder.filter(soloEntryHasDrums))
   const signature = $derived(timeSignature(arrangement))
   const value = (key) => (key === 'timeSignature' ? signature : arrangement[key])
+  const ENTRY_ICONS = { top: 'drum', later: 'drum-later', solo_intro: 'drum-solo-intro' }
+  const ENTRY_SHORT = { top: 'Drums from top', later: 'Drums in later', solo_intro: 'Drum solo intro' }
   const show = (key) => !compact || !isHiddenDefault(preferences ?? session.preferences, key, value(key))
 </script>
 
@@ -36,10 +38,10 @@
   {#if show('drumsEntry')}
     <li class="badge entry-{arrangement.drumsEntry}">
       <Icon
-        name={arrangement.drumsEntry === 'top' ? 'drum' : 'drum-later'}
+        name={ENTRY_ICONS[arrangement.drumsEntry]}
         title={compact ? LABELS.drumsEntry[arrangement.drumsEntry] : undefined}
       />
-      {#if !compact}<span>{arrangement.drumsEntry === 'top' ? 'Drums from top' : 'Drums in later'}</span>{/if}
+      {#if !compact}<span>{ENTRY_SHORT[arrangement.drumsEntry]}</span>{/if}
     </li>
   {/if}
   {#if compact}
@@ -82,6 +84,7 @@
   .implement-brushes { color: var(--c-brushes); }
   .entry-top { color: var(--c-drums-top); }
   .entry-later { color: var(--c-drums-later); }
+  .entry-solo_intro { color: var(--c-drums-solo-intro); }
   .solo-solo, .solo-trade, .solo-over_head { color: var(--c-solo); }
   .meter { color: var(--c-meter); }
   .signature {

@@ -1,7 +1,7 @@
 <script>
   import Icon from './Icon.svelte'
 
-  /** options: [{ value, label, icon }] — a radio group rendered as icon buttons. */
+  /** options: [{ value, label, icon? }] — a radio group rendered as (icon) buttons. */
   let { legend, name, options, value = $bindable() } = $props()
 </script>
 
@@ -11,7 +11,7 @@
     {#each options as option (option.value)}
       <label class:selected={value === option.value}>
         <input type="radio" {name} value={option.value} bind:group={value} />
-        <Icon name={option.icon} size={26} />
+        {#if option.icon}<Icon name={option.icon} size={26} />{/if}
         <span>{option.label}</span>
       </label>
     {/each}

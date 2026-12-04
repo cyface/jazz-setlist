@@ -1,5 +1,5 @@
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
-import { DOCUMENT_TYPES, DRUM_IMPLEMENTS, DRUMS_ENTRIES, FEELS } from '../shared/attributes.js'
+import { ACCENTS, COUNT_INS, DOCUMENT_TYPES, DRUM_IMPLEMENTS, DRUMS_ENTRIES, FEELS } from '../shared/attributes.js'
 
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
@@ -27,6 +27,8 @@ export const arrangements = sqliteTable(
     drumImplement: text('drum_implement', { enum: DRUM_IMPLEMENTS }).notNull(),
     drumsEntry: text('drums_entry', { enum: DRUMS_ENTRIES }).notNull(),
     drumsEntryNote: text('drums_entry_note'),
+    accent: text('accent', { enum: ACCENTS }).notNull().default('one'),
+    countIn: text('count_in', { enum: COUNT_INS }).notNull().default('1-2-3-4'),
     soloOrder: text('solo_order', { mode: 'json' }).notNull().default([]),
     notes: text('notes'),
     createdAt: text('created_at').notNull(),

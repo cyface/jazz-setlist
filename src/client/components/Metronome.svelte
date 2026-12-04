@@ -1,23 +1,30 @@
 <script>
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import Icon from './Icon.svelte'
   import { createMetronome, isAccent } from '../lib/metronome.js'
   import { session, soundOn } from '../lib/session.svelte.js'
 
-  let { tempo, beatsPerBar = 4 } = $props()
+  /** `accent` and `countIn` are the tune's (set on its form). `onTempoChange(bpm)`: the tempo was nudged
+      here; called once the nudges settle (SAVE_DELAY_MS), or right away when the metronome goes away. */
+  let { tempo, beatsPerBar = 4, accent = 'one', countIn = undefined, onTempoChange = undefined } = $props()
 
-  // Starts at the arrangement's tempo; nudges here are not saved.
-  let bpm = $derived(tempo)
-  let accent = $state('one')
+  const SAVE_DELAY_MS = 800
+
+  // Starts at the tune's tempo (the metronome is made again for another tune); nudges are passed to
+  // onTempoChange, which saves them. Not derived: a save answering late mustn't undo a newer nudge.
+  let bpm = $state(untrack(() => tempo))
   let playing = $state(false)
   let active = $state(-1)
   let wakeLock
+  let saveTimer
   // The preference (Preferences page), unless the mute button here overrode it this session.
   const sound = $derived(soundOn())
 
   const metronome = createMetronome({
     getSettings: () => ({ bpm, beatsPerBar, accent, sound }),
     onBeat: (beat) => (active = beat),
+    // The OS paused the audio (the app went to the background): show it as stopped, so one tap restarts it.
+    onStop: () => released(),
   })
 
   async function start() {
@@ -26,11 +33,15 @@
     wakeLock = await navigator.wakeLock?.request('screen').catch(() => undefined)
   }
 
-  function stop() {
-    metronome.stop()
+  function released() {
     playing = false
     wakeLock?.release()
     wakeLock = undefined
+  }
+
+  function stop() {
+    metronome.stop()
+    released()
   }
 
   const toggle = () => (playing ? stop() : start())
@@ -39,7 +50,18 @@
     session.soundOverride = !sound
     if (session.soundOverride) metronome.unlock()
   }
-  const nudge = (delta) => (bpm = Math.min(400, Math.max(20, bpm + delta)))
+
+  function saveTempo() {
+    clearTimeout(saveTimer)
+    saveTimer = undefined
+    if (bpm !== tempo) onTempoChange?.(bpm)
+  }
+
+  function nudge(delta) {
+    bpm = Math.min(400, Math.max(20, bpm + delta))
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(saveTempo, SAVE_DELAY_MS)
+  }
 
   function onKeydown(e) {
     if (e.code !== 'Space' || e.target.closest('input, textarea, select, button')) return
@@ -48,6 +70,7 @@
   }
 
   onDestroy(() => {
+    if (saveTimer) saveTempo()
     stop()
     metronome.destroy()
   })
@@ -56,6 +79,9 @@
 <svelte:window onkeydown={onKeydown} />
 
 <section class="metronome" aria-label="Metronome">
+  {#if countIn}
+    <p class="count-in">Count in <strong>{countIn}</strong></p>
+  {/if}
   <div class="beats" style:--beats={beatsPerBar}>
     {#each { length: beatsPerBar } as _, i (i)}
       <div class="beat" class:on={active === i} class:accent={isAccent(i, beatsPerBar, accent)}>
@@ -72,14 +98,6 @@
       <button onclick={() => nudge(-1)} aria-label="Slower">−</button>
       <output aria-live="polite"><strong>{bpm}</strong> bpm</output>
       <button onclick={() => nudge(1)} aria-label="Faster">+</button>
-    </div>
-    <div class="end">
-      {#if beatsPerBar % 2 === 0}
-        <div class="accent-choice" role="group" aria-label="Accent">
-          <button class:selected={accent === 'one'} aria-pressed={accent === 'one'} onclick={() => (accent = 'one')}>Accent 1</button>
-          <button class:selected={accent === 'two-four'} aria-pressed={accent === 'two-four'} onclick={() => (accent = 'two-four')}>2 &amp; 4</button>
-        </div>
-      {/if}
       <button
         class="mute"
         class:selected={!sound}
@@ -166,38 +184,31 @@
     font-size: 1.5rem;
     font-variant-numeric: tabular-nums;
   }
-  .end {
-    display: flex;
-    gap: 0.5rem;
-    margin-left: auto;
-  }
-  .accent-choice {
-    display: flex;
-  }
-  .mute {
+  .tempo .mute {
     width: 2.75rem;
+    margin-left: 0.75rem;
     padding: 0;
     display: grid;
     place-items: center;
+    font-size: inherit;
   }
-  .accent-choice button {
-    border-radius: 0;
-  }
-  .accent-choice button:first-child {
-    border-radius: var(--radius) 0 0 var(--radius);
-  }
-  .accent-choice button:last-child {
-    border-radius: 0 var(--radius) var(--radius) 0;
-  }
-  .accent-choice button.selected,
   .mute.selected {
     position: relative;
     border-color: var(--accent);
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 12%, var(--bg-raised));
   }
-  /* Narrow metronome (phones, and the tune detail column on desktop): play/tempo/accent don't fit
-     on one row, so stack them: a big start/stop that's easy to hit on a gig, then tempo, then accent. */
+  .count-in {
+    margin: 0;
+    color: var(--text-muted);
+  }
+  .count-in strong {
+    color: var(--text);
+    font-size: 1.15rem;
+    letter-spacing: 0.04em;
+  }
+  /* Narrow metronome (phones, and the tune detail column on desktop): play and tempo don't fit
+     on one row, so stack them: a big start/stop that's easy to hit on a gig, then tempo and mute. */
   @container metronome (max-width: 32rem) {
     .play {
       flex: 1 0 100%;
@@ -208,26 +219,16 @@
       width: 2.75rem;
       height: 2.75rem;
     }
-    .tempo,
-    .end {
-      flex: 1 0 100%;
-      margin-left: 0;
-    }
-    .accent-choice {
-      flex: 1;
-    }
-    .end .mute {
-      margin-left: auto;
-    }
     .tempo {
-      justify-content: space-between;
+      flex: 1 0 100%;
+    }
+    .tempo output {
+      flex: 1;
+      text-align: center;
     }
     .tempo button {
       width: 3rem;
       height: 3rem;
-    }
-    .accent-choice button {
-      flex: 1;
     }
   }
 </style>

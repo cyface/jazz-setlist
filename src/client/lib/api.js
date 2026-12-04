@@ -77,6 +77,7 @@ export const api = {
   getArrangement: (id) => request('GET', `/arrangements/${id}`).then((r) => r.arrangement),
   createArrangement: (data) => request('POST', '/arrangements', data).then((r) => r.arrangement),
   updateArrangement: (id, data) => arrangement(request('PUT', `/arrangements/${id}`, data)),
+  setTempo: (id, tempo) => arrangement(request('PUT', `/arrangements/${id}/tempo`, { tempo })),
   deleteArrangement: (id) => request('DELETE', `/arrangements/${id}`).then(tap(() => offline.forgetArrangement(id))),
 
   // Documents attached to a tune. Each resolves to the tune with its documents as they are now.

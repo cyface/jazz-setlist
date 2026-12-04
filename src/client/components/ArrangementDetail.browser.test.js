@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
 import ArrangementDetail from './ArrangementDetail.svelte'
+import { api } from '../lib/api.js'
 import { connection } from '../lib/connection.svelte.js'
 import { SO_WHAT, document } from '../test/fixtures.js'
+
+vi.mock('../lib/api.js', () => ({ api: { setTempo: vi.fn() } }))
 
 const SHEET = document(SO_WHAT.id, 'so what.png')
 const CHART = document(SO_WHAT.id, 'chart.pdf', { type: 'arrangement', contentType: 'application/pdf', size: 3.4 * 1024 * 1024 })
@@ -35,5 +38,22 @@ describe('ArrangementDetail documents', () => {
     connection.offline = true
     const screen = await render(ArrangementDetail, { arrangement: { ...SO_WHAT, documents: [SHEET] } })
     await expect.element(screen.getByText(/You're offline/)).toBeVisible()
+  })
+})
+
+describe('ArrangementDetail tune details', () => {
+  it('saves a tempo nudged on the metronome as the tune\'s tempo', async () => {
+    vi.mocked(api.setTempo).mockImplementation(async (id, tempo) => ({ ...SO_WHAT, tempo }))
+    const arrangement = { ...SO_WHAT, tempo: 120 }
+    const screen = await render(ArrangementDetail, { arrangement })
+    await screen.getByRole('button', { name: 'Faster' }).click()
+    await expect.poll(() => api.setTempo.mock.calls, { timeout: 3000 }).toEqual([[SO_WHAT.id, 121]])
+    await expect.poll(() => arrangement.tempo).toBe(121)
+  })
+
+  it('shows the drum solo intro and its note', async () => {
+    const screen = await render(ArrangementDetail, { arrangement: { ...SO_WHAT, drumsEntry: 'solo_intro', drumsEntryNote: '8 bars' } })
+    await expect.element(screen.getByText('Drum solo intro', { exact: true })).toBeVisible()
+    await expect.element(screen.getByText(/Drum solo intro: 8 bars/)).toBeVisible()
   })
 })

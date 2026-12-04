@@ -1,4 +1,4 @@
-import { DRUM_IMPLEMENTS, DRUMS_ENTRIES, FEELS, TIME_SIGNATURES } from './attributes.js'
+import { ACCENTS, DRUM_IMPLEMENTS, DRUMS_ENTRIES, FEELS, TIME_SIGNATURES } from './attributes.js'
 
 /** The attributes a user can set a default for, with their allowed values. */
 export const DEFAULTABLE = {
@@ -6,13 +6,14 @@ export const DEFAULTABLE = {
   drumImplement: DRUM_IMPLEMENTS,
   drumsEntry: DRUMS_ENTRIES,
   timeSignature: TIME_SIGNATURES,
+  accent: ACCENTS,
 }
 
 export const DEFAULT_PREFERENCES = Object.freeze({
   hideDefaults: false,
   /** Metronome clicks. Off, the metronome still counts visually (a silent count-off on stage). */
   sound: true,
-  defaults: Object.freeze({ feel: 'swing', drumImplement: 'sticks', drumsEntry: 'top', timeSignature: '4/4' }),
+  defaults: Object.freeze({ feel: 'swing', drumImplement: 'sticks', drumsEntry: 'top', timeSignature: '4/4', accent: 'one' }),
 })
 
 /** Stored preferences (possibly null, partial or from an older version) merged over the defaults. */

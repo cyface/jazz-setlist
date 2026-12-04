@@ -4,10 +4,10 @@
   import SoloOrderEditor from '../components/SoloOrderEditor.svelte'
   import { api } from '../lib/api.js'
   import { tapTempo } from '../lib/metronome.js'
-  import { ENTRY_OPTIONS, FEEL_OPTIONS, IMPLEMENT_OPTIONS } from '../lib/choices.js'
+  import { ACCENT_OPTIONS, COUNT_IN_OPTIONS, ENTRY_OPTIONS, FEEL_OPTIONS, IMPLEMENT_OPTIONS } from '../lib/choices.js'
   import { afterEditPath, leaveForm, navigate } from '../lib/router.js'
   import { session } from '../lib/session.svelte.js'
-  import { BEAT_UNITS, BEATS_PER_BAR_OPTIONS, parseTimeSignature } from '../../shared/attributes.js'
+  import { BEAT_UNITS, BEATS_PER_BAR_OPTIONS, COUNT_INS, parseTimeSignature } from '../../shared/attributes.js'
 
   /** `from`: the setlist tune the form was opened from ({ setlistId, index }); Save and Cancel go back there. */
   let { id, from = null } = $props()
@@ -22,6 +22,8 @@
     drumsEntry: session.preferences.defaults.drumsEntry,
     ...parseTimeSignature(session.preferences.defaults.timeSignature),
     drumsEntryNote: '',
+    accent: session.preferences.defaults.accent,
+    countIn: COUNT_INS[0],
     soloOrder: [],
     notes: '',
     documents: [],
@@ -130,6 +132,16 @@
           <span>Drums come in at</span>
           <input bind:value={form.drumsEntryNote} maxlength="200" placeholder="e.g. bridge of the first head" />
         </label>
+      {:else if form.drumsEntry === 'solo_intro'}
+        <label class="field">
+          <span>Solo intro</span>
+          <input bind:value={form.drumsEntryNote} maxlength="200" placeholder="e.g. 8 bars, then the band comes in" />
+        </label>
+      {/if}
+
+      <ChoiceGroup legend="Count in" name="count-in" options={COUNT_IN_OPTIONS} bind:value={form.countIn} />
+      {#if Number(form.beatsPerBar) % 2 === 0}
+        <ChoiceGroup legend="Metronome accent" name="accent" options={ACCENT_OPTIONS} bind:value={form.accent} />
       {/if}
 
       <fieldset class="plain">
