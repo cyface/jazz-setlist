@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMetronome, isAccent, planBeats, tapTempo } from './metronome.js'
+import { createMetronome, isAccent, pausedWhileHidden, planBeats, tapTempo } from './metronome.js'
 import { createAudio } from './audio.js'
 
 describe('planBeats', () => {
@@ -32,11 +32,11 @@ describe('isAccent', () => {
   })
 
   it('accents 2 and 4 in even meters', () => {
-    expect([0, 1, 2, 3].map((b) => isAccent(b, 4, 'two-four'))).toEqual([false, true, false, true])
+    expect([0, 1, 2, 3].map((b) => isAccent(b, 4, 'two_four'))).toEqual([false, true, false, true])
   })
 
   it('falls back to beat one for 2 and 4 in odd meters', () => {
-    expect([0, 1, 2].map((b) => isAccent(b, 3, 'two-four'))).toEqual([true, false, false])
+    expect([0, 1, 2].map((b) => isAccent(b, 3, 'two_four'))).toEqual([true, false, false])
   })
 })
 
@@ -166,6 +166,101 @@ describe('createMetronome sound', () => {
     contexts[1].currentTime = 0.01
     await new Promise((r) => setTimeout(r, 40))
     expect(contexts[1].oscillators).toBeGreaterThan(0)
+    metronome.destroy()
+  })
+})
+
+describe('pausedWhileHidden', () => {
+  it('is true when the audio clock stood still in the background', () => {
+    expect(pausedWhileHidden({ audioElapsed: 0, wallElapsed: 30 })).toBe(true)
+  })
+
+  it('is false when the audio kept playing, or the app was hidden only a moment', () => {
+    expect(pausedWhileHidden({ audioElapsed: 29.9, wallElapsed: 30 })).toBe(false)
+    expect(pausedWhileHidden({ audioElapsed: 0, wallElapsed: 0.5 })).toBe(false)
+  })
+})
+
+describe('createMetronome stopped by the OS', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** A context that reports state changes, and a document whose visibility the test sets. */
+  function setup() {
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    const ctx = Object.assign(new EventTarget(), {
+      currentTime: 0,
+      state: 'running',
+      destination: {},
+      sampleRate: 48000,
+      resume: async () => {},
+      createBuffer: () => ({}),
+      createBufferSource: () => ({ connect() {}, start() {} }),
+      createOscillator: () => ({ frequency: {}, connect: (n) => n, start() {}, stop() {} }),
+      createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: (n) => n }),
+    })
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+    const clock = { now: 0 }
+    const beats = []
+    const onStop = vi.fn()
+    const metronome = createMetronome({
+      getSettings: () => ({ bpm: 120, beatsPerBar: 4, accent: 'one', sound: true }),
+      onBeat: (b) => beats.push(b),
+      onStop,
+      doc,
+      now: () => clock.now,
+      audio: { unlock: () => ctx },
+      holdReload: () => () => {},
+    })
+    const setVisibility = (state) => {
+      doc.visibilityState = state
+      doc.dispatchEvent(new Event('visibilitychange'))
+    }
+    return { ctx, clock, beats, onStop, metronome, setVisibility }
+  }
+
+  it('stops when the audio is interrupted, and says so', async () => {
+    const { ctx, beats, onStop, metronome } = setup()
+    await metronome.start()
+    ctx.state = 'interrupted'
+    ctx.dispatchEvent(new Event('statechange'))
+    expect(onStop).toHaveBeenCalledOnce()
+    expect(beats.at(-1)).toBe(-1)
+    // Not playing any more: the next press starts it again.
+    ctx.state = 'running'
+    await metronome.start()
+    expect(onStop).toHaveBeenCalledOnce()
+    metronome.destroy()
+  })
+
+  it('stops on returning to the app when the audio clock stood still meanwhile', async () => {
+    const { clock, onStop, metronome, setVisibility } = setup()
+    await metronome.start()
+    setVisibility('hidden')
+    clock.now = 20_000
+    setVisibility('visible')
+    expect(onStop).toHaveBeenCalledOnce()
+    metronome.destroy()
+  })
+
+  it('keeps playing when the audio carried on in the background', async () => {
+    const { ctx, clock, onStop, metronome, setVisibility } = setup()
+    await metronome.start()
+    setVisibility('hidden')
+    clock.now = 20_000
+    ctx.currentTime = 20
+    setVisibility('visible')
+    expect(onStop).not.toHaveBeenCalled()
+    metronome.destroy()
+  })
+
+  it('does not report its own stop', async () => {
+    const { ctx, onStop, metronome } = setup()
+    await metronome.start()
+    metronome.stop()
+    ctx.state = 'suspended'
+    ctx.dispatchEvent(new Event('statechange'))
+    expect(onStop).not.toHaveBeenCalled()
     metronome.destroy()
   })
 })

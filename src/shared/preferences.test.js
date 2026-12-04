@@ -11,7 +11,7 @@ describe('resolvePreferences', () => {
     expect(resolvePreferences({ hideDefaults: true, defaults: { drumImplement: 'brushes' } })).toEqual({
       hideDefaults: true,
       sound: true,
-      defaults: { feel: 'swing', drumImplement: 'brushes', drumsEntry: 'top', timeSignature: '4/4' },
+      defaults: { feel: 'swing', drumImplement: 'brushes', drumsEntry: 'top', timeSignature: '4/4', accent: 'one' },
     })
   })
 

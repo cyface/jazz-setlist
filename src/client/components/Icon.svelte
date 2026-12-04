@@ -59,6 +59,12 @@
     </g>
     <circle cx="18.5" cy="17.5" r="4.2" fill="var(--bg-raised)" />
     <path d="M18.5 15.4v2.3l1.5 1" stroke-width="1.5" />
+  {:else if name === 'drum-solo-intro'}
+    <!-- the drum, with the solo mic in the corner -->
+    <ellipse cx="11" cy="8" rx="7.5" ry="3" />
+    <path d="M3.5 8v8c0 1.7 3.4 3 7.5 3M18.5 8v3.5M6.5 10.6l2.3 7.6" />
+    <circle cx="18.5" cy="17.5" r="4.6" fill="var(--bg-raised)" />
+    <path d="M18.5 14.6a1.3 1.3 0 0 1 1.3 1.3v1.6a1.3 1.3 0 0 1-2.6 0v-1.6a1.3 1.3 0 0 1 1.3-1.3zM16.4 17.4a2.1 2.1 0 0 0 4.2 0M18.5 19.5v1.3" stroke-width="1.3" />
   {:else if name === 'solo'}
     <path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z" />
     <path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" />

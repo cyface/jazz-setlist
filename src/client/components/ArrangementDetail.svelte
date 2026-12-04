@@ -1,5 +1,6 @@
 <script>
   import Icon from './Icon.svelte'
+  import { api } from '../lib/api.js'
   import { connection } from '../lib/connection.svelte.js'
   import { editTuneHref } from '../lib/router.js'
   import Metronome from './Metronome.svelte'
@@ -8,11 +9,21 @@
   import { LABELS } from '../../shared/attributes.js'
   import { documentUrl, formatSize, isImage } from '../../shared/documents.js'
 
-  /** `editHref`: the Edit link, when the form should return somewhere other than this tune (a setlist). */
-  let { arrangement, heading = undefined, editHref = undefined } = $props()
+  /** `editHref`: the Edit link, when the form should return somewhere other than this tune (a setlist).
+      `ontempo(saved)`: a tempo nudged on the metronome was saved; `saved` is that tune as it is now, which
+      may no longer be the one shown, so the page updates the tune with its id. */
+  let { arrangement, heading = undefined, editHref = undefined, ontempo = undefined } = $props()
 
   // A tune saved for offline use before documents existed has none.
   const documents = $derived(arrangement.documents ?? [])
+
+  /** Saves nudges as tune `id`'s tempo from now on; offline they stay nudges. Bound to the id when the
+      metronome is made, since it reports its last nudge as it goes away, after the next tune is shown. */
+  const tempoSaver = (id) => (tempo) =>
+    api.setTempo(id, tempo).then(
+      (saved) => ontempo?.(saved),
+      () => {},
+    )
 </script>
 
 <article class="detail">
@@ -30,12 +41,21 @@
   </header>
 
   {#key arrangement.id}
-    <Metronome tempo={arrangement.tempo} beatsPerBar={arrangement.beatsPerBar} />
+    <Metronome
+      tempo={arrangement.tempo}
+      beatsPerBar={arrangement.beatsPerBar}
+      accent={arrangement.accent}
+      countIn={arrangement.countIn}
+      onTempoChange={tempoSaver(arrangement.id)}
+    />
   {/key}
 
   <TuneBadges {arrangement} />
-  {#if arrangement.drumsEntry === 'later' && arrangement.drumsEntryNote}
-    <p class="entry-note"><strong>Drums come in:</strong> {arrangement.drumsEntryNote}</p>
+  {#if arrangement.drumsEntry !== 'top' && arrangement.drumsEntryNote}
+    <p class="entry-note">
+      <strong>{arrangement.drumsEntry === 'solo_intro' ? 'Drum solo intro:' : 'Drums come in:'}</strong>
+      {arrangement.drumsEntryNote}
+    </p>
   {/if}
 
   <section>

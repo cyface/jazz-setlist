@@ -1,6 +1,10 @@
 export const FEELS = ['swing', 'straight', 'bossa', 'latin']
 export const DRUM_IMPLEMENTS = ['sticks', 'brushes']
-export const DRUMS_ENTRIES = ['top', 'later']
+export const DRUMS_ENTRIES = ['top', 'later', 'solo_intro']
+/** Metronome accent: the downbeat, or 2 and 4 (only in an even number of beats per bar). */
+export const ACCENTS = ['one', 'two_four']
+/** What the drummer counts out loud to start the tune. The first is the default. */
+export const COUNT_INS = ['1-2-3-4', '1-2-3-4-1-2', '1-2-1-2-3']
 /** What a document attached to a tune is. */
 export const DOCUMENT_TYPES = ['lead_sheet', 'arrangement', 'extended_notes']
 export const SOLO_TYPES = ['solo', 'trade', 'over_head']
@@ -65,7 +69,8 @@ export function soloEntryIcons(entry) {
 export const LABELS = {
   feel: { swing: 'Swing', straight: 'Straight', bossa: 'Bossa', latin: 'Latin' },
   drumImplement: { sticks: 'Sticks', brushes: 'Brushes' },
-  drumsEntry: { top: 'Drums from the top', later: 'Drums come in later' },
+  drumsEntry: { top: 'Drums from the top', later: 'Drums come in later', solo_intro: 'Drum solo intro' },
+  accent: { one: 'Accent 1', two_four: '2 & 4' },
   soloType: { solo: 'Solo', trade: 'Trade', over_head: 'Over the head out' },
   documentType: { lead_sheet: 'Lead sheet', arrangement: 'Arrangement', extended_notes: 'Extended notes' },
 }

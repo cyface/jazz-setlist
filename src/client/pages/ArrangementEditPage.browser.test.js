@@ -55,3 +55,36 @@ describe('ArrangementEditPage leaving the form', () => {
     expect(location.hash).toBe(`#/arrangements/${SO_WHAT.id}/edit`)
   })
 })
+
+describe('ArrangementEditPage fields', () => {
+  it('saves the count-in, the metronome accent and a drum solo intro', async () => {
+    const screen = await render(ArrangementEditPage, { id: SO_WHAT.id })
+    // The radio buttons are styled labels: click their text.
+    await screen.getByText('1-2-1-2-3', { exact: true }).click()
+    await screen.getByText('2 & 4', { exact: true }).click()
+    await screen.getByText('Solo intro', { exact: true }).click()
+    await screen.getByRole('textbox', { name: 'Solo intro' }).fill('8 bars')
+    await screen.getByRole('button', { name: 'Save' }).click()
+
+    await expect.poll(() => api.updateArrangement.mock.calls.length).toBe(1)
+    expect(api.updateArrangement).toHaveBeenCalledWith(
+      SO_WHAT.id,
+      expect.objectContaining({ countIn: '1-2-1-2-3', accent: 'two_four', drumsEntry: 'solo_intro', drumsEntryNote: '8 bars' }),
+    )
+  })
+
+  it("doesn't keep the 'come in at' cue as the solo intro", async () => {
+    vi.mocked(api.getArrangement).mockResolvedValue({ ...SO_WHAT, drumsEntry: 'later', drumsEntryNote: 'bridge' })
+    const screen = await render(ArrangementEditPage, { id: SO_WHAT.id })
+    await expect.element(screen.getByRole('textbox', { name: 'Drums come in at' })).toHaveValue('bridge')
+    await screen.getByText('Solo intro', { exact: true }).click()
+    await expect.element(screen.getByRole('textbox', { name: 'Solo intro' })).toHaveValue('')
+  })
+
+  it('offers 2 & 4 only with an even number of beats per bar', async () => {
+    const screen = await render(ArrangementEditPage, { id: SO_WHAT.id })
+    await expect.element(screen.getByRole('radio', { name: '2 & 4' })).toBeVisible()
+    await screen.getByRole('combobox', { name: 'Beats per bar' }).selectOptions('3')
+    await expect.element(screen.getByRole('radio', { name: '2 & 4' })).not.toBeInTheDocument()
+  })
+})

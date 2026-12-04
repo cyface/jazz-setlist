@@ -1,7 +1,7 @@
 <script>
   import ChoiceGroup from '../components/ChoiceGroup.svelte'
   import TuneBadges from '../components/TuneBadges.svelte'
-  import { ENTRY_OPTIONS, FEEL_OPTIONS, IMPLEMENT_OPTIONS, THEME_OPTIONS } from '../lib/choices.js'
+  import { ACCENT_OPTIONS, ENTRY_OPTIONS, FEEL_OPTIONS, IMPLEMENT_OPTIONS, THEME_OPTIONS } from '../lib/choices.js'
   import { savePreferences, session } from '../lib/session.svelte.js'
   import { applyTheme, readTheme } from '../lib/theme.js'
   import { TIME_SIGNATURES, parseTimeSignature } from '../../shared/attributes.js'
@@ -64,6 +64,7 @@
             {#each TIME_SIGNATURES as sig (sig)}<option value={sig}>{sig}</option>{/each}
           </select>
         </label>
+        <ChoiceGroup legend="Metronome accent" name="default-accent" options={ACCENT_OPTIONS} bind:value={form.defaults.accent} />
       </div>
     </section>
 

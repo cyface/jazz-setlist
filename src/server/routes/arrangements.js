@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { and, eq, sql } from 'drizzle-orm'
 import { arrangements } from '../../db/schema.js'
-import { arrangementInputSchema } from '../../shared/validation.js'
+import { arrangementInputSchema, tempoSchema } from '../../shared/validation.js'
 import { deleteFiles, documentAttacher, documentsOfArrangement, documentsOfUser } from '../lib/documents.js'
 import { notFound, now, omitUserId, parseBody } from '../lib/http.js'
 
@@ -44,6 +44,18 @@ export const arrangementsRoutes = new Hono()
       .get('db')
       .update(arrangements)
       .set({ ...input, updatedAt: now() })
+      .where(owned(c, c.req.param('id')))
+      .returning()
+    if (!row) throw notFound('Arrangement')
+    return c.json({ arrangement: await withDocuments(c, row) })
+  })
+  // The metronome's tempo nudges, saved without sending the whole tune.
+  .put('/:id/tempo', async (c) => {
+    const { tempo } = await parseBody(c, tempoSchema)
+    const [row] = await c
+      .get('db')
+      .update(arrangements)
+      .set({ tempo, updatedAt: now() })
       .where(owned(c, c.req.param('id')))
       .returning()
     if (!row) throw notFound('Arrangement')

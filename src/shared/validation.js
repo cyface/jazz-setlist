@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BEAT_UNITS, DOCUMENT_TYPES, DRUM_IMPLEMENTS, DRUMS_ENTRIES, FEELS, TIME_SIGNATURES, TRADE_BARS } from './attributes.js'
+import { ACCENTS, BEAT_UNITS, COUNT_INS, DOCUMENT_TYPES, DRUM_IMPLEMENTS, DRUMS_ENTRIES, FEELS, TIME_SIGNATURES, TRADE_BARS } from './attributes.js'
 
 const instrument = z.string().trim().toLowerCase().min(1).max(30)
 
@@ -10,6 +10,8 @@ const optionalText = (max) =>
     .max(max)
     .nullish()
     .transform((v) => v || null)
+
+const arrangementTempo = z.number().int().min(20).max(400)
 
 export const soloEntrySchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('solo'), instrument }),
@@ -26,13 +28,16 @@ export const arrangementInputSchema = z
     title: z.string().trim().min(1).max(200),
     composer: optionalText(200),
     musicalKey: optionalText(20),
-    tempo: z.number().int().min(20).max(400),
+    tempo: arrangementTempo,
     beatsPerBar: z.number().int().min(1).max(12),
     beatUnit: z.literal(BEAT_UNITS).default(4),
     feel: z.enum(FEELS),
     drumImplement: z.enum(DRUM_IMPLEMENTS),
     drumsEntry: z.enum(DRUMS_ENTRIES),
     drumsEntryNote: optionalText(200),
+    // Defaulted so a client from before these existed can still save.
+    accent: z.enum(ACCENTS).default('one'),
+    countIn: z.enum(COUNT_INS).default(COUNT_INS[0]),
     soloOrder: z.array(soloEntrySchema).max(30),
     notes: optionalText(5000),
   })
@@ -81,5 +86,9 @@ export const preferencesSchema = z.object({
     drumImplement: z.enum(DRUM_IMPLEMENTS),
     drumsEntry: z.enum(DRUMS_ENTRIES),
     timeSignature: z.enum(TIME_SIGNATURES),
+    accent: z.enum(ACCENTS).default('one'),
   }),
 })
+
+/** A tempo nudged on the metronome (PUT /api/arrangements/:id/tempo). */
+export const tempoSchema = z.object({ tempo: arrangementTempo })

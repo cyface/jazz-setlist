@@ -37,7 +37,7 @@ describe('auth', () => {
     expect(user.preferences).toEqual({
       hideDefaults: false,
       sound: true,
-      defaults: { feel: 'swing', drumImplement: 'sticks', drumsEntry: 'top', timeSignature: '4/4' },
+      defaults: { feel: 'swing', drumImplement: 'sticks', drumsEntry: 'top', timeSignature: '4/4', accent: 'one' },
     })
   })
 
@@ -49,7 +49,7 @@ describe('auth', () => {
 })
 
 describe('preferences', () => {
-  const prefs = { hideDefaults: true, sound: true, defaults: { feel: 'swing', drumImplement: 'brushes', drumsEntry: 'top', timeSignature: '6/8' } }
+  const prefs = { hideDefaults: true, sound: true, defaults: { feel: 'swing', drumImplement: 'brushes', drumsEntry: 'top', timeSignature: '6/8', accent: 'two_four' } }
 
   it('saves preferences per user', async () => {
     const res = await t.api('prefs@example.com', 'PUT', '/me/preferences', prefs)
@@ -119,6 +119,32 @@ describe('arrangements', () => {
   it('clears the drums entry note when drums play from the top', async () => {
     const a = await createArrangement(TIM, { drumsEntry: 'top', drumsEntryNote: 'ignored' })
     expect(a.drumsEntryNote).toBeNull()
+  })
+
+  it('keeps the note for a drum solo intro', async () => {
+    const a = await createArrangement(TIM, { drumsEntry: 'solo_intro', drumsEntryNote: '8 bars' })
+    expect(a).toMatchObject({ drumsEntry: 'solo_intro', drumsEntryNote: '8 bars' })
+  })
+
+  it('stores the accent and count-in, defaulting both when a client leaves them out', async () => {
+    expect(await createArrangement(TIM)).toMatchObject({ accent: 'one', countIn: '1-2-3-4' })
+    expect(await createArrangement(TIM, { accent: 'two_four', countIn: '1-2-1-2-3' })).toMatchObject({
+      accent: 'two_four',
+      countIn: '1-2-1-2-3',
+    })
+    const res = await t.api(TIM, 'POST', '/arrangements', sampleArrangement({ accent: 'three', countIn: '1-2' }))
+    expect((await res.json()).issues.map((i) => i.path)).toEqual(['accent', 'countIn'])
+  })
+
+  it('saves a tempo nudged on the metronome, leaving the rest of the tune', async () => {
+    const a = await createArrangement(TIM, { tempo: 120 })
+    const res = await t.api(TIM, 'PUT', `/arrangements/${a.id}/tempo`, { tempo: 132 })
+    expect(res.status).toBe(200)
+    const { arrangement } = await res.json()
+    expect(arrangement).toMatchObject({ ...a, tempo: 132, updatedAt: expect.any(String) })
+    expect(arrangement.documents).toEqual([])
+    expect((await t.api(TIM, 'PUT', `/arrangements/${a.id}/tempo`, { tempo: 900 })).status).toBe(400)
+    expect((await t.api(OTHER, 'PUT', `/arrangements/${a.id}/tempo`, { tempo: 100 })).status).toBe(404)
   })
 
   it('rejects invalid input with issues', async () => {
