@@ -55,6 +55,12 @@
     if (result.bpm && result.bpm >= 20 && result.bpm <= 400) form.tempo = result.bpm
   }
 
+  // "Come in at" and the solo intro share one note: a cue for one isn't kept as the other.
+  function setDrumsEntry(entry) {
+    if (entry !== form.drumsEntry) form.drumsEntryNote = ''
+    form.drumsEntry = entry
+  }
+
   async function save(e) {
     e.preventDefault()
     saving = true
@@ -126,7 +132,7 @@
 
       <ChoiceGroup legend="Feel" name="feel" options={FEEL_OPTIONS} bind:value={form.feel} />
       <ChoiceGroup legend="Drums play with" name="implement" options={IMPLEMENT_OPTIONS} bind:value={form.drumImplement} />
-      <ChoiceGroup legend="Drums" name="entry" options={ENTRY_OPTIONS} bind:value={form.drumsEntry} />
+      <ChoiceGroup legend="Drums" name="entry" options={ENTRY_OPTIONS} bind:value={() => form.drumsEntry, setDrumsEntry} />
       {#if form.drumsEntry === 'later'}
         <label class="field">
           <span>Drums come in at</span>

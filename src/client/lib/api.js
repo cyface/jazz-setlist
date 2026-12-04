@@ -62,6 +62,18 @@ function documentForm(file, type) {
   return form
 }
 
+/** Tempo saves in flight, by tune id: reading the tune waits for them, so a form opened right after a
+    nudge loads (and saves back) the nudged tempo. */
+const tempoSaves = new Map()
+
+function saveTempo(id, tempo) {
+  const saving = arrangement(request('PUT', `/arrangements/${id}/tempo`, { tempo }))
+  const settled = saving.catch(() => {})
+  tempoSaves.set(id, settled)
+  settled.then(() => tempoSaves.get(id) === settled && tempoSaves.delete(id))
+  return saving
+}
+
 export const api = {
   me: () =>
     orSaved(
@@ -74,10 +86,16 @@ export const api = {
       .then(tap(offline.savePreferences)),
 
   listArrangements: () => request('GET', '/arrangements').then((r) => r.arrangements),
-  getArrangement: (id) => request('GET', `/arrangements/${id}`).then((r) => r.arrangement),
+  getArrangement: async (id) => {
+    // A page is made before the one it replaces goes away, in the same update: the tune form starts reading
+    // before the tune page's metronome saves its last nudge (on destroy). One microtask lets that start.
+    await null
+    await tempoSaves.get(id)
+    return request('GET', `/arrangements/${id}`).then((r) => r.arrangement)
+  },
   createArrangement: (data) => request('POST', '/arrangements', data).then((r) => r.arrangement),
   updateArrangement: (id, data) => arrangement(request('PUT', `/arrangements/${id}`, data)),
-  setTempo: (id, tempo) => arrangement(request('PUT', `/arrangements/${id}/tempo`, { tempo })),
+  setTempo: saveTempo,
   deleteArrangement: (id) => request('DELETE', `/arrangements/${id}`).then(tap(() => offline.forgetArrangement(id))),
 
   // Documents attached to a tune. Each resolves to the tune with its documents as they are now.

@@ -5,14 +5,17 @@
   import { session, soundOn } from '../lib/session.svelte.js'
 
   /** `accent` and `countIn` are the tune's (set on its form). `onTempoChange(bpm)`: the tempo was nudged
-      here; called once the nudges settle (SAVE_DELAY_MS), or right away when the metronome goes away. */
+      here; called once the nudges settle (SAVE_DELAY_MS), or right away when the metronome goes away.
+      The callback and tempo given when the metronome is made are the ones used: by the time it goes away
+      (Next in a setlist) its props may already be the next tune's. */
   let { tempo, beatsPerBar = 4, accent = 'one', countIn = undefined, onTempoChange = undefined } = $props()
 
   const SAVE_DELAY_MS = 800
 
-  // Starts at the tune's tempo (the metronome is made again for another tune); nudges are passed to
-  // onTempoChange, which saves them. Not derived: a save answering late mustn't undo a newer nudge.
-  let bpm = $state(untrack(() => tempo))
+  const report = untrack(() => onTempoChange)
+  // The tune's tempo as last saved or reported. Nudges are passed to `report`, which saves them.
+  let base = untrack(() => tempo)
+  let bpm = $state(base)
   let playing = $state(false)
   let active = $state(-1)
   let wakeLock
@@ -54,8 +57,21 @@
   function saveTempo() {
     clearTimeout(saveTimer)
     saveTimer = undefined
-    if (bpm !== tempo) onTempoChange?.(bpm)
+    if (bpm === base) return
+    base = bpm
+    report?.(bpm)
   }
+
+  // A new tempo for the same tune (the setlist reloaded, or a save came back) is followed, unless a nudge
+  // is waiting to be saved: that one is newer.
+  $effect.pre(() => {
+    const t = tempo
+    untrack(() => {
+      if (saveTimer || t === base) return
+      base = t
+      bpm = t
+    })
+  })
 
   function nudge(delta) {
     bpm = Math.min(400, Math.max(20, bpm + delta))

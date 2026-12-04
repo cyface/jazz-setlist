@@ -94,6 +94,18 @@ describe('Metronome tune settings', () => {
     expect(onTempoChange).toHaveBeenCalledWith(119)
   })
 
+  it("follows the tune's tempo when it changes, but not over a nudge waiting to be saved", async () => {
+    const onTempoChange = vi.fn()
+    const screen = await render(Metronome, { tempo: 120, onTempoChange })
+    await screen.rerender({ tempo: 132 })
+    await expect.element(screen.getByText('132', { exact: true })).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Faster' }).click()
+    await screen.rerender({ tempo: 100 })
+    await expect.element(screen.getByText('133', { exact: true })).toBeVisible()
+    await expect.poll(() => onTempoChange.mock.calls, { timeout: 3000 }).toEqual([[133]])
+  })
+
   it('shows as stopped when the OS interrupts the audio, so one tap starts it again', async () => {
     const screen = await render(Metronome, { tempo: 120 })
     await screen.getByRole('button', { name: 'Start metronome' }).click()

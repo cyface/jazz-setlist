@@ -127,3 +127,27 @@ describe('api offline fallback', () => {
     await expect(api.getSetlist('s1')).rejects.toBeInstanceOf(OfflineError)
   })
 })
+
+describe('api tempo saves', () => {
+  it('reads a tune only after a tempo save for it has finished', async () => {
+    const order = []
+    let finishSave
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url, init) => {
+        order.push(`${init.method} ${url}`)
+        if (init.method === 'PUT') await new Promise((r) => (finishSave = r))
+        return json({ arrangement: { id: 'a1', tempo: 125, documents: [] } })
+      }),
+    )
+    // The form reads first: its page is made before the tune page (which saves its last nudge) goes away.
+    const reading = api.getArrangement('a1')
+    const saving = api.setTempo('a1', 125)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(order).toEqual(['PUT /api/arrangements/a1/tempo'])
+    finishSave()
+    await saving
+    expect((await reading).tempo).toBe(125)
+    expect(order).toEqual(['PUT /api/arrangements/a1/tempo', 'GET /api/arrangements/a1'])
+  })
+})

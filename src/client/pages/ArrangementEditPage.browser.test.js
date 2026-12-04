@@ -73,6 +73,14 @@ describe('ArrangementEditPage fields', () => {
     )
   })
 
+  it("doesn't keep the 'come in at' cue as the solo intro", async () => {
+    vi.mocked(api.getArrangement).mockResolvedValue({ ...SO_WHAT, drumsEntry: 'later', drumsEntryNote: 'bridge' })
+    const screen = await render(ArrangementEditPage, { id: SO_WHAT.id })
+    await expect.element(screen.getByRole('textbox', { name: 'Drums come in at' })).toHaveValue('bridge')
+    await screen.getByText('Solo intro', { exact: true }).click()
+    await expect.element(screen.getByRole('textbox', { name: 'Solo intro' })).toHaveValue('')
+  })
+
   it('offers 2 & 4 only with an even number of beats per bar', async () => {
     const screen = await render(ArrangementEditPage, { id: SO_WHAT.id })
     await expect.element(screen.getByRole('radio', { name: '2 & 4' })).toBeVisible()

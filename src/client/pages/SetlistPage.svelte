@@ -323,6 +323,9 @@
           arrangement={selected.arrangement}
           heading="Set {selected.set} · Tune {selected.number}"
           editHref={editTuneHref(selected.arrangement.id, { setlistId: id, index: selectedIndex })}
+          ontempo={(saved) => {
+            for (const item of items) if (item.arrangement?.id === saved.id) item.arrangement.tempo = saved.tempo
+          }}
         />
       </section>
     {/if}

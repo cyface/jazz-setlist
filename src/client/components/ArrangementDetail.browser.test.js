@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
 import ArrangementDetail from './ArrangementDetail.svelte'
 import { api } from '../lib/api.js'
 import { connection } from '../lib/connection.svelte.js'
-import { SO_WHAT, document } from '../test/fixtures.js'
+import { AUTUMN_LEAVES, SO_WHAT, document } from '../test/fixtures.js'
 
 vi.mock('../lib/api.js', () => ({ api: { setTempo: vi.fn() } }))
 
@@ -42,13 +42,28 @@ describe('ArrangementDetail documents', () => {
 })
 
 describe('ArrangementDetail tune details', () => {
-  it('saves a tempo nudged on the metronome as the tune\'s tempo', async () => {
-    vi.mocked(api.setTempo).mockImplementation(async (id, tempo) => ({ ...SO_WHAT, tempo }))
-    const arrangement = { ...SO_WHAT, tempo: 120 }
-    const screen = await render(ArrangementDetail, { arrangement })
+  beforeEach(() => {
+    vi.mocked(api.setTempo).mockReset().mockImplementation(async (id, tempo) => ({ ...SO_WHAT, id, tempo }))
+  })
+
+  it("saves a tempo nudged on the metronome as the tune's tempo, and tells the page", async () => {
+    const ontempo = vi.fn()
+    const screen = await render(ArrangementDetail, { arrangement: { ...SO_WHAT, tempo: 120 }, ontempo })
     await screen.getByRole('button', { name: 'Faster' }).click()
     await expect.poll(() => api.setTempo.mock.calls, { timeout: 3000 }).toEqual([[SO_WHAT.id, 121]])
-    await expect.poll(() => arrangement.tempo).toBe(121)
+    await expect.poll(() => ontempo.mock.calls).toEqual([[expect.objectContaining({ id: SO_WHAT.id, tempo: 121 })]])
+  })
+
+  it('saves a nudge to the tune it was made on when the next tune opens straight away', async () => {
+    const ontempo = vi.fn()
+    const screen = await render(ArrangementDetail, { arrangement: { ...SO_WHAT, tempo: 120 }, ontempo })
+    await screen.getByRole('button', { name: 'Faster' }).click()
+    await screen.rerender({ arrangement: AUTUMN_LEAVES, ontempo })
+
+    await expect.element(screen.getByRole('heading', { name: 'Autumn Leaves' })).toBeVisible()
+    expect(api.setTempo.mock.calls).toEqual([[SO_WHAT.id, 121]])
+    await expect.poll(() => ontempo.mock.calls).toEqual([[expect.objectContaining({ id: SO_WHAT.id, tempo: 121 })]])
+    await expect.element(screen.getByText(String(AUTUMN_LEAVES.tempo), { exact: true })).toBeVisible()
   })
 
   it('shows the drum solo intro and its note', async () => {

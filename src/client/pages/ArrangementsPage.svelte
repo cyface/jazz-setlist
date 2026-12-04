@@ -21,6 +21,12 @@
       `${a.title} ${a.composer ?? ''}`.toLowerCase().includes(query.trim().toLowerCase()),
     ),
   )
+  /** A tempo nudged on the metronome was saved (perhaps for a tune no longer selected). */
+  function tempoSaved(saved) {
+    const tune = arrangements.find((a) => a.id === saved.id)
+    if (tune) tune.tempo = saved.tempo
+  }
+
   const selected = $derived(arrangements.find((a) => a.id === selectedId))
 
   api
@@ -70,7 +76,7 @@
   {#if selected}
     <section class="detail-pane">
       <a class="back" href="#/"><Icon name="left" size={18} /> All tunes</a>
-      <ArrangementDetail arrangement={selected} />
+      <ArrangementDetail arrangement={selected} ontempo={tempoSaved} />
     </section>
   {/if}
 </div>
