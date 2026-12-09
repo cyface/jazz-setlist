@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
+import { userEvent } from 'vitest/browser'
 import SetlistPage from './SetlistPage.svelte'
 import { api } from '../lib/api.js'
 import { connection } from '../lib/connection.svelte.js'
@@ -76,6 +77,40 @@ describe('SetlistPage', () => {
     const screen = await render(SetlistPage, { id: 's1' })
     await expect.element(screen.getByText('Not found')).toBeVisible()
     expect(location.hash).toBe('')
+  })
+
+  it('offers a new tune with the search text, after the matches, by click or keyboard', async () => {
+    const screen = await render(SetlistPage, { id: 's1' })
+    const search = screen.getByRole('combobox', { name: 'Search tunes to add' })
+
+    await search.fill('blue')
+    await expect.element(screen.getByRole('option', { name: /Blue Bossa/ })).toBeVisible()
+    await screen.getByRole('option', { name: 'New tune “blue”' }).click()
+    expect(location.hash).toBe('#/arrangements/new?setlist=s1&title=blue')
+
+    history.replaceState(null, '', '#/setlists/s1')
+    await search.fill('Giant Steps')
+    await expect.element(screen.getByText('No tunes match “Giant Steps”.')).toBeVisible()
+    await expect.element(screen.getByRole('option', { name: 'New tune “Giant Steps”' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.keyboard('{Enter}')
+    expect(location.hash).toBe('#/arrangements/new?setlist=s1&title=Giant%20Steps')
+    expect(api.saveSetlistItems).not.toHaveBeenCalled()
+  })
+
+  it('reaches New tune with the arrow keys past the matches, wrapping both ways', async () => {
+    const screen = await render(SetlistPage, { id: 's1' })
+    await screen.getByRole('combobox', { name: 'Search tunes to add' }).fill('blue')
+    const create = screen.getByRole('option', { name: 'New tune “blue”' })
+    const first = screen.getByRole('option', { name: /Blue Bossa/ })
+    await expect.element(first).toHaveAttribute('aria-selected', 'true')
+
+    await userEvent.keyboard('{ArrowUp}')
+    await expect.element(create).toHaveAttribute('aria-selected', 'true')
+    await userEvent.keyboard('{ArrowDown}')
+    await expect.element(first).toHaveAttribute('aria-selected', 'true')
+    await userEvent.keyboard('{ArrowUp}{Enter}')
+    expect(location.hash).toBe('#/arrangements/new?setlist=s1&title=blue')
+    expect(api.saveSetlistItems).not.toHaveBeenCalled()
   })
 
   it('shows row controls and break-note inputs only in edit mode', async () => {

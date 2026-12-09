@@ -1,8 +1,12 @@
 <script>
+  import Icon from './Icon.svelte'
   import { searchTunes } from '../lib/search.js'
 
-  /** `inSetlist`: arrangement ids already in the setlist, marked in the results. `onpick(arrangement)` adds one. */
-  let { arrangements, inSetlist = new Set(), onpick } = $props()
+  /**
+   * `inSetlist`: arrangement ids already in the setlist, marked in the results. `onpick(arrangement)` adds one.
+   * `oncreate(title)`, when given, adds a last option, "New tune", for a tune that isn't there yet.
+   */
+  let { arrangements, inSetlist = new Set(), onpick, oncreate = null } = $props()
 
   const uid = $props.id()
   let query = $state('')
@@ -13,6 +17,9 @@
 
   const results = $derived(searchTunes(arrangements, query))
   const open = $derived(focused && query.trim() !== '')
+  /** The options: the matches, then "New tune" (index `results.length`) when it's offered. */
+  const optionCount = $derived(results.length + (oncreate ? 1 : 0))
+  const creating = $derived(Boolean(oncreate) && active === results.length)
 
   // The search sits at the bottom of the setlist: keep the box and its matches on screen as they change.
   // Scrolling the wrapper (box first) keeps the box visible when the matches don't all fit above a phone keyboard.
@@ -27,13 +34,20 @@
     input.focus() // ready for the next tune
   }
 
+  function create() {
+    oncreate(query.trim())
+  }
+
   function onkeydown(e) {
-    if (e.key === 'ArrowDown' && results.length) {
+    if (e.key === 'ArrowDown' && optionCount) {
       e.preventDefault()
-      active = (active + 1) % results.length
-    } else if (e.key === 'ArrowUp' && results.length) {
+      active = (active + 1) % optionCount
+    } else if (e.key === 'ArrowUp' && optionCount) {
       e.preventDefault()
-      active = (active - 1 + results.length) % results.length
+      active = (active - 1 + optionCount) % optionCount
+    } else if (e.key === 'Enter' && query.trim() && creating) {
+      e.preventDefault()
+      create()
     } else if (e.key === 'Enter' && results[active]) {
       e.preventDefault()
       pick(results[active])
@@ -59,7 +73,7 @@
     aria-label="Search tunes to add"
     aria-expanded={open}
     aria-controls="{uid}-results"
-    aria-activedescendant={open && results.length ? `${uid}-${active}` : undefined}
+    aria-activedescendant={open && optionCount ? `${uid}-${active}` : undefined}
   />
   {#if open}
     <ul id="{uid}-results" class="results" role="listbox" aria-label="Matching tunes">
@@ -80,6 +94,21 @@
       {:else}
         <li class="muted none" role="presentation">No tunes match “{query.trim()}”.</li>
       {/each}
+      {#if oncreate}
+        <li
+          id="{uid}-{results.length}"
+          role="option"
+          aria-selected={creating}
+          class="new"
+          class:active={creating}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={create}
+          onmouseenter={() => (active = results.length)}
+        >
+          <Icon name="plus" size={16} />
+          <span>New tune “<span class="title">{query.trim()}</span>”</span>
+        </li>
+      {/if}
     </ul>
   {/if}
 </div>
@@ -126,6 +155,10 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  li.new {
+    align-items: center;
+    color: var(--accent);
   }
   .none {
     padding: 0.55rem 0.6rem;

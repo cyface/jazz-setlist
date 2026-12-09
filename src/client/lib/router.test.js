@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { afterEditPath, editTuneHref, matchRoute, tunePageInstead, withoutQuery } from './router.js'
+import { afterEditPath, editTuneHref, matchRoute, newTuneHref, tunePageInstead, withoutQuery } from './router.js'
 
 describe('matchRoute', () => {
   it.each([
@@ -36,6 +36,23 @@ describe('matchRoute', () => {
       expect(matchRoute(hash)).toStrictEqual({ name: 'setlist', id: 'xyz' })
     },
   )
+})
+
+describe('a new tune from a setlist search', () => {
+  it('links the form with the setlist and the search text as the title', () => {
+    expect(newTuneHref('s-1', '  Moment’s Notice? ')).toBe('#/arrangements/new?setlist=s-1&title=Moment%E2%80%99s%20Notice%3F')
+    expect(matchRoute(newTuneHref('s-1', 'Moment’s Notice? & more'))).toStrictEqual({
+      name: 'arrangement-edit',
+      id: null,
+      addTo: 's-1',
+      title: 'Moment’s Notice? & more',
+    })
+    expect(matchRoute(newTuneHref('s-1'))).toStrictEqual({ name: 'arrangement-edit', id: null, addTo: 's-1', title: '' })
+  })
+
+  it('ignores a malformed setlist id', () => {
+    expect(matchRoute('#/arrangements/new?setlist=a/b&title=X')).toStrictEqual({ name: 'arrangement-edit', id: null })
+  })
 })
 
 describe('editing a tune from a setlist', () => {
