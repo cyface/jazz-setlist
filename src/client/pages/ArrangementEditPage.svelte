@@ -3,7 +3,7 @@
   import ChoiceGroup from '../components/ChoiceGroup.svelte'
   import DocumentsEditor from '../components/DocumentsEditor.svelte'
   import SoloOrderEditor from '../components/SoloOrderEditor.svelte'
-  import { api } from '../lib/api.js'
+  import { api, OfflineError } from '../lib/api.js'
   import { tapTempo } from '../lib/metronome.js'
   import { ACCENT_OPTIONS, COUNT_IN_OPTIONS, ENTRY_OPTIONS, FEEL_OPTIONS, IMPLEMENT_OPTIONS } from '../lib/choices.js'
   import { afterEditPath, leaveForm, navigate } from '../lib/router.js'
@@ -84,7 +84,7 @@
       try {
         leaveForm(afterEditPath(saved.id, { setlistId: addTo, index: await addToSetlist(saved.id, retrying) }))
       } catch (err) {
-        error = `“${saved.title}” is saved, but wasn't added to the setlist: ${err.message}. Save tries again; Cancel goes to the tune.`
+        error = `“${saved.title}” is saved, but wasn't added to the setlist: ${err.message.replace(/\.$/, '')}. Save tries again; Cancel goes to the tune.`
       }
     } catch (err) {
       error = err.message
@@ -95,12 +95,15 @@
 
   /**
    * Appends the new tune to `addTo`; resolves to its index among the setlist's tunes, as the setlist page counts them.
-   * A retry first checks the setlist: the earlier add may have landed with only its answer lost.
+   * A retry first checks the setlist: the earlier add may have landed with only its answer lost. The check needs the
+   * server's setlist: the saved offline copy (it has `savedAt`) can't show that add, so it stops the retry.
    */
   async function addToSetlist(tuneId, retrying) {
     const tuneIndex = (setlist) => setlist.items.filter((i) => i.kind === 'tune').findLastIndex((i) => i.arrangement?.id === tuneId)
     if (retrying) {
-      const index = tuneIndex(await api.getSetlist(addTo))
+      const current = await api.getSetlist(addTo)
+      if (current.savedAt) throw new OfflineError('Could not reach the server to check the setlist')
+      const index = tuneIndex(current)
       if (index >= 0) return index
     }
     return tuneIndex(await api.addTuneToSetlist(addTo, tuneId))

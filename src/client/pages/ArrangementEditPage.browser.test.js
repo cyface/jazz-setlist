@@ -5,6 +5,7 @@ import { api } from '../lib/api.js'
 import { BLUE_BOSSA, breakItem, setlist, SO_WHAT, tuneItem } from '../test/fixtures.js'
 
 vi.mock('../lib/api.js', () => ({
+  OfflineError: class OfflineError extends Error {},
   api: {
     getArrangement: vi.fn(),
     updateArrangement: vi.fn(),
@@ -162,5 +163,21 @@ describe('ArrangementEditPage: a new tune from a setlist search', () => {
 
     await screen.getByRole('link', { name: 'Cancel' }).click()
     expect(location.hash).toBe('#/arrangements/new-1')
+  })
+
+  it("doesn't retry the add when the setlist can only come from the saved copy, and doesn't double a period", async () => {
+    const offline = new Error('Could not reach the server. If your session expired, reload the page.')
+    vi.mocked(api.addTuneToSetlist).mockRejectedValue(offline)
+    vi.mocked(api.getSetlist).mockResolvedValue({ ...BEFORE_ADD, savedAt: '2026-12-09T10:00:00Z' })
+    const screen = await render(ArrangementEditPage, { id: null, addTo: 's1', title: 'Giant Steps' })
+    await screen.getByRole('button', { name: 'Save' }).click()
+    await expect
+      .element(screen.getByText(/added to the setlist: Could not reach the server\. If your session expired, reload the page\. Save tries again/))
+      .toBeVisible()
+
+    await screen.getByRole('button', { name: 'Save' }).click()
+    await expect.element(screen.getByText(/added to the setlist: Could not reach the server to check the setlist\. Save/)).toBeVisible()
+    expect(api.addTuneToSetlist).toHaveBeenCalledTimes(1)
+    expect(location.hash).toBe('#/arrangements/new?setlist=s1&title=Giant%20Steps')
   })
 })
