@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
 import ArrangementEditPage from './ArrangementEditPage.svelte'
 import { api } from '../lib/api.js'
-import { SO_WHAT } from '../test/fixtures.js'
+import { BLUE_BOSSA, breakItem, setlist, SO_WHAT, tuneItem } from '../test/fixtures.js'
 
 vi.mock('../lib/api.js', () => ({
   api: {
@@ -11,6 +11,7 @@ vi.mock('../lib/api.js', () => ({
     createArrangement: vi.fn(),
     deleteArrangement: vi.fn(),
     addTuneToSetlist: vi.fn(),
+    getSetlist: vi.fn(),
   },
 }))
 
@@ -21,6 +22,7 @@ beforeEach(() => {
   vi.mocked(api.updateArrangement).mockReset().mockImplementation(async (id, data) => ({ ...SO_WHAT, ...data, id }))
   vi.mocked(api.createArrangement).mockReset().mockImplementation(async (data) => ({ ...SO_WHAT, ...data, id: 'new-1' }))
   vi.mocked(api.addTuneToSetlist).mockReset()
+  vi.mocked(api.getSetlist).mockReset()
   history.replaceState(null, '', `#/arrangements/${SO_WHAT.id}/edit`)
 })
 
@@ -99,10 +101,8 @@ describe('ArrangementEditPage fields', () => {
 
 describe('ArrangementEditPage: a new tune from a setlist search', () => {
   // The setlist after the add: set 1 has two tunes, a break, then the new tune (index 2 among the tunes).
-  const AFTER_ADD = {
-    id: 's1',
-    items: [{ kind: 'tune' }, { kind: 'tune' }, { kind: 'break' }, { kind: 'tune' }],
-  }
+  const BEFORE_ADD = setlist([tuneItem(SO_WHAT), tuneItem(BLUE_BOSSA), breakItem()])
+  const AFTER_ADD = setlist([...BEFORE_ADD.items, tuneItem({ ...SO_WHAT, id: 'new-1', title: 'Giant Steps' })])
 
   beforeEach(() => {
     history.replaceState(null, '', '#/arrangements/new?setlist=s1&title=Giant%20Steps')
@@ -131,13 +131,36 @@ describe('ArrangementEditPage: a new tune from a setlist search', () => {
 
   it('when adding to the setlist fails, saving again retries the add without a second tune', async () => {
     vi.mocked(api.addTuneToSetlist).mockRejectedValueOnce(new Error('Network down')).mockResolvedValue(AFTER_ADD)
+    vi.mocked(api.getSetlist).mockResolvedValue(BEFORE_ADD)
     const screen = await render(ArrangementEditPage, { id: null, addTo: 's1', title: 'Giant Steps' })
     await screen.getByRole('button', { name: 'Save' }).click()
-    await expect.element(screen.getByText('Network down')).toBeVisible()
+    await expect.element(screen.getByText(/“Giant Steps” is saved, but wasn't added to the setlist: Network down/)).toBeVisible()
 
     await screen.getByRole('button', { name: 'Save' }).click()
     await expect.poll(() => location.hash).toBe('#/setlists/s1?tune=2&arrangement=new-1')
     expect(api.createArrangement).toHaveBeenCalledTimes(1)
     expect(api.updateArrangement).toHaveBeenCalledWith('new-1', expect.objectContaining({ title: 'Giant Steps' }))
+  })
+
+  it("doesn't add it twice when the add landed but its answer was lost", async () => {
+    vi.mocked(api.addTuneToSetlist).mockRejectedValue(new Error('Network down'))
+    vi.mocked(api.getSetlist).mockResolvedValue(AFTER_ADD)
+    const screen = await render(ArrangementEditPage, { id: null, addTo: 's1', title: 'Giant Steps' })
+    await screen.getByRole('button', { name: 'Save' }).click()
+    await expect.element(screen.getByText(/wasn't added to the setlist/)).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Save' }).click()
+    await expect.poll(() => location.hash).toBe('#/setlists/s1?tune=2&arrangement=new-1')
+    expect(api.addTuneToSetlist).toHaveBeenCalledTimes(1)
+  })
+
+  it('when the add keeps failing, Cancel goes to the saved tune', async () => {
+    vi.mocked(api.addTuneToSetlist).mockRejectedValue(new Error('A setlist holds at most 200 items'))
+    const screen = await render(ArrangementEditPage, { id: null, addTo: 's1', title: 'Giant Steps' })
+    await screen.getByRole('button', { name: 'Save' }).click()
+    await expect.element(screen.getByText(/wasn't added to the setlist: A setlist holds at most 200 items/)).toBeVisible()
+
+    await screen.getByRole('link', { name: 'Cancel' }).click()
+    expect(location.hash).toBe('#/arrangements/new-1')
   })
 })

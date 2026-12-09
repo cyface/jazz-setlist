@@ -97,6 +97,22 @@ describe('SetlistPage', () => {
     expect(api.saveSetlistItems).not.toHaveBeenCalled()
   })
 
+  it('reaches New tune with the arrow keys past the matches, wrapping both ways', async () => {
+    const screen = await render(SetlistPage, { id: 's1' })
+    await screen.getByRole('combobox', { name: 'Search tunes to add' }).fill('blue')
+    const create = screen.getByRole('option', { name: 'New tune “blue”' })
+    const first = screen.getByRole('option', { name: /Blue Bossa/ })
+    await expect.element(first).toHaveAttribute('aria-selected', 'true')
+
+    await userEvent.keyboard('{ArrowUp}')
+    await expect.element(create).toHaveAttribute('aria-selected', 'true')
+    await userEvent.keyboard('{ArrowDown}')
+    await expect.element(first).toHaveAttribute('aria-selected', 'true')
+    await userEvent.keyboard('{ArrowUp}{Enter}')
+    expect(location.hash).toBe('#/arrangements/new?setlist=s1&title=blue')
+    expect(api.saveSetlistItems).not.toHaveBeenCalled()
+  })
+
   it('shows row controls and break-note inputs only in edit mode', async () => {
     const screen = await render(SetlistPage, { id: 's1' })
     await expect.element(screen.getByText('20 min')).toBeVisible()

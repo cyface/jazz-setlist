@@ -40,7 +40,7 @@
   let error = $state('')
   let taps = []
   /** A new tune saved, but not yet added to the setlist (that failed): saving again updates it and retries the add. */
-  let created = null
+  let created = $state(null)
 
   async function load() {
     try {
@@ -79,11 +79,13 @@
       const tuneId = id ?? created
       const saved = tuneId ? await api.updateArrangement(tuneId, payload) : await api.createArrangement(payload)
       if (id || !addTo) return leaveForm(afterEditPath(saved.id, id ? from : null))
+      const retrying = Boolean(created)
       created = saved.id
-      const setlist = await api.addTuneToSetlist(addTo, saved.id)
-      // It was added last: its index among the setlist's tunes, as the setlist page counts them.
-      const index = setlist.items.filter((i) => i.kind === 'tune').length - 1
-      leaveForm(afterEditPath(saved.id, { setlistId: addTo, index }))
+      try {
+        leaveForm(afterEditPath(saved.id, { setlistId: addTo, index: await addToSetlist(saved.id, retrying) }))
+      } catch (err) {
+        error = `“${saved.title}” is saved, but wasn't added to the setlist: ${err.message}. Save tries again; Cancel goes to the tune.`
+      }
     } catch (err) {
       error = err.message
     } finally {
@@ -91,7 +93,23 @@
     }
   }
 
-  const cancelPath = $derived(id ? afterEditPath(id, from) : addTo ? `/setlists/${addTo}` : '/')
+  /**
+   * Appends the new tune to `addTo`; resolves to its index among the setlist's tunes, as the setlist page counts them.
+   * A retry first checks the setlist: the earlier add may have landed with only its answer lost.
+   */
+  async function addToSetlist(tuneId, retrying) {
+    const tuneIndex = (setlist) => setlist.items.filter((i) => i.kind === 'tune').findLastIndex((i) => i.arrangement?.id === tuneId)
+    if (retrying) {
+      const index = tuneIndex(await api.getSetlist(addTo))
+      if (index >= 0) return index
+    }
+    return tuneIndex(await api.addTuneToSetlist(addTo, tuneId))
+  }
+
+  // Once the new tune is saved (its add to the setlist failed), Cancel goes to the tune rather than dropping it silently.
+  const cancelPath = $derived(
+    id ? afterEditPath(id, from) : created ? afterEditPath(created) : addTo ? `/setlists/${addTo}` : '/',
+  )
 
   async function remove() {
     if (!confirm(`Delete “${form.title}”? It will also be removed from any setlists.`)) return
