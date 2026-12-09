@@ -85,7 +85,7 @@
           class:active={i === active}
           onmousedown={(e) => e.preventDefault()}
           onclick={() => pick(a)}
-          onmouseenter={() => (active = i)}
+          onmousemove={() => (active = i)}
         >
           <span class="title">{a.title}</span>
           {#if inSetlist.has(a.id)}<span class="muted in">in setlist</span>{/if}
@@ -103,7 +103,7 @@
           class:active={creating}
           onmousedown={(e) => e.preventDefault()}
           onclick={create}
-          onmouseenter={() => (active = results.length)}
+          onmousemove={() => (active = results.length)}
         >
           <Icon name="plus" size={16} />
           <span>New tune “<span class="title">{query.trim()}</span>”</span>
