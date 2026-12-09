@@ -6,7 +6,7 @@
   import TuneSearch from '../components/TuneSearch.svelte'
   import { api } from '../lib/api.js'
   import { connection } from '../lib/connection.svelte.js'
-  import { editTuneHref, navigate } from '../lib/router.js'
+  import { editTuneHref, navigate, newTuneHref } from '../lib/router.js'
   import { findTune, recallPosition, rememberPosition } from '../lib/setlist-position.js'
   import { tunePageInstead } from '../lib/router.js'
   import { moveItem, numberSets } from '../../shared/setlist.js'
@@ -295,7 +295,7 @@
 
       {#if !connection.offline}
         <div class="add-bar">
-          <TuneSearch {arrangements} {inSetlist} onpick={addTune} />
+          <TuneSearch {arrangements} {inSetlist} onpick={addTune} oncreate={(title) => (location.hash = newTuneHref(id, title))} />
           <button onclick={addBreak}><Icon name="break" size={18} /> Add set break</button>
         </div>
       {/if}

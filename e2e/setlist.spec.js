@@ -55,6 +55,28 @@ test.describe('at the gig', () => {
     await expect(page.getByRole('heading', { name: 'Edit tune' })).not.toBeVisible()
   })
 
+  test('a tune not in the list yet is made from the search and added to the setlist', async ({ page, gig, request }) => {
+    await page.goto(`/#/setlists/${gig.setlist.id}`)
+    await page.getByRole('combobox', { name: 'Search tunes to add' }).fill('Giant Steps')
+    await page.getByRole('option', { name: 'New tune “Giant Steps”' }).click()
+
+    await expect(page.getByRole('heading', { name: 'New tune' })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Giant Steps')
+    await page.getByRole('spinbutton', { name: /Tempo/ }).fill('240')
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page).toHaveURL(new RegExp(`#/setlists/${gig.setlist.id}$`))
+    const detail = page.getByRole('article')
+    await expect(detail.getByText('Set 2 · Tune 3')).toBeVisible()
+    await expect(detail.getByRole('heading', { name: 'Giant Steps' })).toBeVisible()
+
+    // Clean up the tune the test made (the fixture deletes only its own).
+    const { setlist } = await (await request.get(`/api/setlists/${gig.setlist.id}`)).json()
+    const made = setlist.items.at(-1).arrangement
+    expect(made.title).toBe('Giant Steps')
+    expect((await request.delete(`/api/arrangements/${made.id}`)).status()).toBe(204)
+  })
+
   test('reopening the app without a route goes back to the last page', async ({ page, gig }) => {
     await page.goto(`/#/setlists/${gig.setlist.id}`)
     await expect(page.getByRole('heading', { name: 'Winter Gig', level: 1 })).toBeVisible()

@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte'
   import ChoiceGroup from '../components/ChoiceGroup.svelte'
   import DocumentsEditor from '../components/DocumentsEditor.svelte'
   import SoloOrderEditor from '../components/SoloOrderEditor.svelte'
@@ -9,11 +10,15 @@
   import { session } from '../lib/session.svelte.js'
   import { BEAT_UNITS, BEATS_PER_BAR_OPTIONS, COUNT_INS, parseTimeSignature } from '../../shared/attributes.js'
 
-  /** `from`: the setlist tune the form was opened from ({ setlistId, index }); Save and Cancel go back there. */
-  let { id, from = null } = $props()
+  /**
+   * `from`: the setlist tune the form was opened from ({ setlistId, index }); Save and Cancel go back there.
+   * `addTo` (a new tune only): the setlist whose search started it; Save adds the tune to the end of it and goes back
+   * there with the tune open, Cancel goes back to the setlist. `title` prefills the title (what was searched for).
+   */
+  let { id, from = null, addTo = null, title = '' } = $props()
 
   const blank = () => ({
-    title: '',
+    title: untrack(() => (id ? '' : title)),
     composer: '',
     musicalKey: '',
     tempo: 120,
@@ -34,6 +39,8 @@
   let saving = $state(false)
   let error = $state('')
   let taps = []
+  /** A new tune saved, but not yet added to the setlist (that failed): saving again updates it and retries the add. */
+  let created = null
 
   async function load() {
     try {
@@ -69,14 +76,22 @@
       // Documents are saved as they're added and removed (DocumentsEditor), not with the form.
       const { documents: _documents, ...fields } = $state.snapshot(form)
       const payload = { ...fields, tempo: Number(form.tempo), beatsPerBar: Number(form.beatsPerBar), beatUnit: Number(form.beatUnit) }
-      const saved = id ? await api.updateArrangement(id, payload) : await api.createArrangement(payload)
-      leaveForm(afterEditPath(saved.id, id ? from : null))
+      const tuneId = id ?? created
+      const saved = tuneId ? await api.updateArrangement(tuneId, payload) : await api.createArrangement(payload)
+      if (id || !addTo) return leaveForm(afterEditPath(saved.id, id ? from : null))
+      created = saved.id
+      const setlist = await api.addTuneToSetlist(addTo, saved.id)
+      // It was added last: its index among the setlist's tunes, as the setlist page counts them.
+      const index = setlist.items.filter((i) => i.kind === 'tune').length - 1
+      leaveForm(afterEditPath(saved.id, { setlistId: addTo, index }))
     } catch (err) {
       error = err.message
     } finally {
       saving = false
     }
   }
+
+  const cancelPath = $derived(id ? afterEditPath(id, from) : addTo ? `/setlists/${addTo}` : '/')
 
   async function remove() {
     if (!confirm(`Delete “${form.title}”? It will also be removed from any setlists.`)) return
@@ -91,6 +106,7 @@
 
 <section class="narrow">
   <h1>{id ? 'Edit tune' : 'New tune'}</h1>
+  {#if !id && addTo}<p class="muted">Saving adds it to the end of the setlist.</p>{/if}
 
   {#if loading}
     <p class="muted">Loading…</p>
@@ -175,10 +191,10 @@
         <button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         <a
           class="button"
-          href={id ? `#${afterEditPath(id, from)}` : '#/'}
+          href={`#${cancelPath}`}
           onclick={(e) => {
             e.preventDefault()
-            leaveForm(id ? afterEditPath(id, from) : '/')
+            leaveForm(cancelPath)
           }}>Cancel</a
         >
         {#if id}<button type="button" class="danger" onclick={remove}>Delete</button>{/if}

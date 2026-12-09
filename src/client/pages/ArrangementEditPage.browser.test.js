@@ -5,7 +5,13 @@ import { api } from '../lib/api.js'
 import { SO_WHAT } from '../test/fixtures.js'
 
 vi.mock('../lib/api.js', () => ({
-  api: { getArrangement: vi.fn(), updateArrangement: vi.fn(), createArrangement: vi.fn(), deleteArrangement: vi.fn() },
+  api: {
+    getArrangement: vi.fn(),
+    updateArrangement: vi.fn(),
+    createArrangement: vi.fn(),
+    deleteArrangement: vi.fn(),
+    addTuneToSetlist: vi.fn(),
+  },
 }))
 
 const FROM = { setlistId: 's1', index: 1 }
@@ -13,6 +19,8 @@ const FROM = { setlistId: 's1', index: 1 }
 beforeEach(() => {
   vi.mocked(api.getArrangement).mockReset().mockResolvedValue(SO_WHAT)
   vi.mocked(api.updateArrangement).mockReset().mockImplementation(async (id, data) => ({ ...SO_WHAT, ...data, id }))
+  vi.mocked(api.createArrangement).mockReset().mockImplementation(async (data) => ({ ...SO_WHAT, ...data, id: 'new-1' }))
+  vi.mocked(api.addTuneToSetlist).mockReset()
   history.replaceState(null, '', `#/arrangements/${SO_WHAT.id}/edit`)
 })
 
@@ -86,5 +94,50 @@ describe('ArrangementEditPage fields', () => {
     await expect.element(screen.getByRole('radio', { name: '2 & 4' })).toBeVisible()
     await screen.getByRole('combobox', { name: 'Beats per bar' }).selectOptions('3')
     await expect.element(screen.getByRole('radio', { name: '2 & 4' })).not.toBeInTheDocument()
+  })
+})
+
+describe('ArrangementEditPage: a new tune from a setlist search', () => {
+  // The setlist after the add: set 1 has two tunes, a break, then the new tune (index 2 among the tunes).
+  const AFTER_ADD = {
+    id: 's1',
+    items: [{ kind: 'tune' }, { kind: 'tune' }, { kind: 'break' }, { kind: 'tune' }],
+  }
+
+  beforeEach(() => {
+    history.replaceState(null, '', '#/arrangements/new?setlist=s1&title=Giant%20Steps')
+  })
+
+  it('prefills the title; Save creates the tune, adds it to the setlist and opens it there', async () => {
+    vi.mocked(api.addTuneToSetlist).mockResolvedValue(AFTER_ADD)
+    const before = history.length
+    const screen = await render(ArrangementEditPage, { id: null, addTo: 's1', title: 'Giant Steps' })
+
+    await expect.element(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Giant Steps')
+    await screen.getByRole('button', { name: 'Save' }).click()
+
+    await expect.poll(() => location.hash).toBe('#/setlists/s1?tune=2&arrangement=new-1')
+    expect(api.createArrangement).toHaveBeenCalledWith(expect.objectContaining({ title: 'Giant Steps' }))
+    expect(api.addTuneToSetlist).toHaveBeenCalledWith('s1', 'new-1')
+    expect(history.length).toBe(before)
+  })
+
+  it('Cancel goes back to the setlist', async () => {
+    const screen = await render(ArrangementEditPage, { id: null, addTo: 's1', title: 'Giant Steps' })
+    await screen.getByRole('link', { name: 'Cancel' }).click()
+    expect(location.hash).toBe('#/setlists/s1')
+    expect(api.createArrangement).not.toHaveBeenCalled()
+  })
+
+  it('when adding to the setlist fails, saving again retries the add without a second tune', async () => {
+    vi.mocked(api.addTuneToSetlist).mockRejectedValueOnce(new Error('Network down')).mockResolvedValue(AFTER_ADD)
+    const screen = await render(ArrangementEditPage, { id: null, addTo: 's1', title: 'Giant Steps' })
+    await screen.getByRole('button', { name: 'Save' }).click()
+    await expect.element(screen.getByText('Network down')).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Save' }).click()
+    await expect.poll(() => location.hash).toBe('#/setlists/s1?tune=2&arrangement=new-1')
+    expect(api.createArrangement).toHaveBeenCalledTimes(1)
+    expect(api.updateArrangement).toHaveBeenCalledWith('new-1', expect.objectContaining({ title: 'Giant Steps' }))
   })
 })

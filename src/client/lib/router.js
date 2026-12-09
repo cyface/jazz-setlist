@@ -11,9 +11,13 @@ const openTune = (q) =>
     ? { open: { index: Number(q.get('tune')), arrangementId: q.get('arrangement') } }
     : {}
 
+/** `?setlist=<id>&title=<text>` on the new-tune form: started from a setlist's search, so the tune is added to it. */
+const addingTo = (q) =>
+  ID.test(q.get('setlist') ?? '') ? { addTo: q.get('setlist'), title: (q.get('title') ?? '').trim().slice(0, 200) } : {}
+
 const ROUTES = [
   [/^\/$/, () => ({ name: 'arrangements', id: null })],
-  [/^\/arrangements\/new$/, () => ({ name: 'arrangement-edit', id: null })],
+  [/^\/arrangements\/new$/, (m, q) => ({ name: 'arrangement-edit', id: null, ...addingTo(q) })],
   [/^\/arrangements\/([\w-]+)\/edit$/, (m, q) => ({ name: 'arrangement-edit', id: m[1], ...fromSetlist(q) })],
   [/^\/arrangements\/([\w-]+)$/, (m) => ({ name: 'arrangements', id: m[1] })],
   [/^\/setlists$/, () => ({ name: 'setlists', archived: false })],
@@ -38,6 +42,10 @@ export const withoutQuery = (hash) => hash.split('?')[0]
 /** The tune form's link; `from` ({ setlistId, index }) when the tune was opened in a setlist. */
 export const editTuneHref = (arrangementId, from = null) =>
   `#/arrangements/${arrangementId}/edit${from ? `?setlist=${from.setlistId}&tune=${from.index}` : ''}`
+
+/** The new-tune form, from a setlist's search: `title` prefilled, and Save adds the tune to the setlist. */
+export const newTuneHref = (setlistId, title = '') =>
+  `#/arrangements/new?setlist=${setlistId}${title.trim() ? `&title=${encodeURIComponent(title.trim())}` : ''}`
 
 /** Where the tune form goes on Save or Cancel: back to that tune in the setlist it was opened from, else the tune. */
 export const afterEditPath = (arrangementId, from = null) =>
