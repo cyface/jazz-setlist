@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_CANVAS_WIDTH, canvasWidth, renderPdf } from './pdf-render.js'
-import { pdfBytes } from '../test/fixtures.js'
+import { JPX_BOX, pdfBytes } from '../test/fixtures.js'
 
 const urls = []
-const pdfUrl = (pages) => {
-  const url = URL.createObjectURL(new Blob([pdfBytes(pages)], { type: 'application/pdf' }))
+const pdfUrl = (pages, options) => {
+  const url = URL.createObjectURL(new Blob([pdfBytes(pages, options)], { type: 'application/pdf' }))
   urls.push(url)
   return url
 }
@@ -29,6 +29,16 @@ describe('renderPdf', () => {
     const width = canvasWidth(300, window.devicePixelRatio)
     expect(canvases[0].width).toBe(width)
     expect(canvases[0].height).toBe(Math.floor((width * 792) / 612))
+  })
+
+  it("draws a scanned page stored as JPEG 2000 (decoded by PDF.js's WebAssembly decoder)", async () => {
+    const div = container(300)
+    await renderPdf(pdfUrl(1, { jpx: JPX_BOX }), div)
+    const canvas = div.querySelector('canvas')
+    // The box covers the middle of the page; its edge stays white.
+    const pixel = (x, y) => [...canvas.getContext('2d').getImageData(x * canvas.width, y * canvas.height, 1, 1).data]
+    expect(pixel(0.5, 0.5)).toEqual([0, 0, 0, 255])
+    expect(pixel(0.02, 0.02)).toEqual([255, 255, 255, 255])
   })
 
   it('rejects a file that is not a PDF', async () => {

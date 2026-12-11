@@ -6,6 +6,9 @@ import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
+/** Where PDF.js's data files are served (vite-pdfjs-assets.js). */
+const DATA_URL = new URL(__PDFJS_ASSETS__, location.origin).href
+
 /** Widest page bitmap drawn, in device pixels: each page is a canvas held in memory, and iOS gives a page little. */
 export const MAX_CANVAS_WIDTH = 2048
 
@@ -16,7 +19,13 @@ export const canvasWidth = (cssWidth, pixelRatio) => Math.min(Math.round(cssWidt
     with the page count. `signal` aborting (the viewer closed) stops loading and drawing, and rejects. */
 export async function renderPdf(url, container, { signal } = {}) {
   signal?.throwIfAborted()
-  const task = getDocument({ url })
+  const task = getDocument({
+    url,
+    // Decoders for scanned pages (JBIG2, JPEG 2000), a CMYK profile, and fonts a PDF names but doesn't embed.
+    wasmUrl: `${DATA_URL}wasm/`,
+    iccUrl: `${DATA_URL}iccs/`,
+    standardFontDataUrl: `${DATA_URL}standard_fonts/`,
+  })
   const stop = () => task.destroy()
   signal?.addEventListener('abort', stop, { once: true })
   try {
