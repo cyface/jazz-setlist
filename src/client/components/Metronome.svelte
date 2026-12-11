@@ -1,7 +1,7 @@
 <script>
   import { onDestroy, untrack } from 'svelte'
   import Icon from './Icon.svelte'
-  import { createMetronome, isAccent } from '../lib/metronome.js'
+  import { createMetronome, isAccent, isStartStopKey, spaceToggles } from '../lib/metronome.js'
   import { session, soundOn } from '../lib/session.svelte.js'
 
   /** `accent` and `countIn` are the tune's (set on its form). `onTempoChange(bpm)`: the tempo was nudged
@@ -79,10 +79,21 @@
     saveTimer = setTimeout(saveTempo, SAVE_DELAY_MS)
   }
 
+  // Space (or a pedal that sends it) starts and stops, even with a button focused after a tap. The time of
+  // the last Space press, so a held key or pedal toggles once (spaceToggles).
+  let lastSpace
+
   function onKeydown(e) {
-    if (e.code !== 'Space' || e.target.closest('input, textarea, select, button')) return
-    e.preventDefault()
-    toggle()
+    if (!isStartStopKey(e)) return
+    e.preventDefault() // the focused button is not pressed too, and the page doesn't scroll
+    const toggles = spaceToggles(e, lastSpace)
+    lastSpace = e.timeStamp
+    if (toggles) toggle()
+  }
+
+  // Some browsers press a focused button on Space's keyup.
+  function onKeyup(e) {
+    if (isStartStopKey(e)) e.preventDefault()
   }
 
   onDestroy(() => {
@@ -92,7 +103,7 @@
   })
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onkeyup={onKeyup} />
 
 <section class="metronome" aria-label="Metronome">
   {#if countIn}

@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createMetronome, isAccent, pausedWhileHidden, planBeats, tapTempo } from './metronome.js'
+import {
+  createMetronome,
+  isAccent,
+  isStartStopKey,
+  pausedWhileHidden,
+  planBeats,
+  spaceToggles,
+  SPACE_REPEAT_MS,
+  tapTempo,
+} from './metronome.js'
 import { createAudio } from './audio.js'
 
 describe('planBeats', () => {
@@ -262,5 +271,54 @@ describe('createMetronome stopped by the OS', () => {
     ctx.dispatchEvent(new Event('statechange'))
     expect(onStop).not.toHaveBeenCalled()
     metronome.destroy()
+  })
+})
+
+describe('isStartStopKey', () => {
+  // A stand-in for the focused element: `closest` answers whether one of these selectors matches it.
+  const at = (matches = [], { isContentEditable = false } = {}) => ({
+    closest: (selectors) => (selectors.split(',').some((s) => matches.includes(s.trim())) ? {} : null),
+    isContentEditable,
+  })
+  const space = (target) => ({ code: 'Space', key: ' ', target })
+
+  it('takes Space anywhere, a focused button included', () => {
+    expect(isStartStopKey(space(at()))).toBe(true)
+    expect(isStartStopKey(space(at(['button'])))).toBe(true)
+    expect(isStartStopKey(space(undefined))).toBe(true)
+    expect(isStartStopKey({ code: '', key: ' ', target: at() })).toBe(true)
+  })
+
+  it('leaves Space alone in text fields and pop-up menus', () => {
+    for (const where of ['input', 'textarea', 'select', 'dialog', '[role="menu"]']) {
+      expect(isStartStopKey(space(at([where]))), where).toBe(false)
+    }
+    expect(isStartStopKey(space(at([], { isContentEditable: true })))).toBe(false)
+  })
+
+  it('ignores other keys', () => {
+    expect(isStartStopKey({ code: 'Enter', key: 'Enter', target: at() })).toBe(false)
+  })
+})
+
+describe('spaceToggles', () => {
+  it('toggles on the first press, and on a press after the repeat window', () => {
+    expect(spaceToggles({ timeStamp: 1000, repeat: false }, undefined)).toBe(true)
+    expect(spaceToggles({ timeStamp: 1000 + SPACE_REPEAT_MS, repeat: false }, 1000)).toBe(true)
+  })
+
+  it('ignores key repeats', () => {
+    expect(spaceToggles({ timeStamp: 5000, repeat: true }, 1000)).toBe(false)
+    expect(spaceToggles({ timeStamp: 5000, repeat: true }, undefined)).toBe(false)
+  })
+
+  it("toggles once for a held pedal's separate presses every 250 ms", () => {
+    let last
+    const toggles = [0, 250, 500, 750, 1000].map((timeStamp) => {
+      const t = spaceToggles({ timeStamp, repeat: false }, last)
+      last = timeStamp
+      return t
+    })
+    expect(toggles).toEqual([true, false, false, false, false])
   })
 })

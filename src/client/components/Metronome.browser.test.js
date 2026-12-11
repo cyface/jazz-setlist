@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import Metronome from './Metronome.svelte'
 import { session } from '../lib/session.svelte.js'
 import { audio } from '../lib/audio.js'
+import { SPACE_REPEAT_MS } from '../lib/metronome.js'
 import { resolvePreferences } from '../../shared/preferences.js'
 
 // A fake shared AudioContext (lib/audio.js) whose clock runs in real time.
@@ -119,5 +120,69 @@ describe('Metronome tune settings', () => {
     await screen.getByRole('button', { name: 'Start metronome' }).click()
     await expect.element(screen.getByRole('button', { name: 'Stop metronome' })).toBeVisible()
     await screen.getByRole('button', { name: 'Stop metronome' }).click()
+  })
+})
+
+describe('Metronome Space key (a page-turn pedal sends Space)', () => {
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  // A Space press the way a held key or pedal resends it, on whatever has focus.
+  const resend = (repeat) =>
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', { code: 'Space', key: ' ', repeat, bubbles: true, cancelable: true }),
+    )
+
+  beforeEach(() => {
+    session.preferences = resolvePreferences({ sound: false })
+    session.soundOverride = null
+  })
+
+  it('starts and stops with a button focused, without pressing that button', async () => {
+    const onTempoChange = vi.fn()
+    const screen = await render(Metronome, { tempo: 120, onTempoChange })
+    const mute = screen.getByRole('button', { name: 'Mute metronome' })
+    const muted = mute.element().getAttribute('aria-pressed')
+
+    screen.getByRole('button', { name: 'Faster' }).element().focus()
+    await userEvent.keyboard(' ')
+    await expect.element(screen.getByRole('button', { name: 'Stop metronome' })).toBeVisible()
+    await expect.element(screen.getByText('120', { exact: true })).toBeVisible()
+
+    mute.element().focus()
+    await pause(SPACE_REPEAT_MS)
+    await userEvent.keyboard(' ')
+    await expect.element(screen.getByRole('button', { name: 'Start metronome' })).toBeVisible()
+    await expect.element(mute).toHaveAttribute('aria-pressed', muted)
+    await pause(1000) // past the nudge save delay: nothing was nudged
+    expect(onTempoChange).not.toHaveBeenCalled()
+  })
+
+  it('leaves Space alone while typing in a field', async () => {
+    const screen = await render(Metronome, { tempo: 120 })
+    const field = document.createElement('input')
+    document.body.append(field)
+    try {
+      field.focus()
+      await userEvent.keyboard(' ')
+      expect(field.value).toBe(' ')
+      await pause(50)
+      await expect.element(screen.getByRole('button', { name: 'Start metronome' })).toBeVisible()
+    } finally {
+      field.remove()
+    }
+  })
+
+  it('toggles once while a key or pedal is held', async () => {
+    const screen = await render(Metronome, { tempo: 120 })
+    await userEvent.keyboard(' ')
+    await expect.element(screen.getByRole('button', { name: 'Stop metronome' })).toBeVisible()
+
+    resend(true) // key repeat
+    resend(false) // a pedal's next press, 250 ms or less later
+    await pause(50)
+    await expect.element(screen.getByRole('button', { name: 'Stop metronome' })).toBeVisible()
+
+    await pause(SPACE_REPEAT_MS)
+    await userEvent.keyboard(' ')
+    await expect.element(screen.getByRole('button', { name: 'Start metronome' })).toBeVisible()
   })
 })
