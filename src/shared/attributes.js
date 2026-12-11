@@ -4,7 +4,7 @@ export const DRUMS_ENTRIES = ['top', 'later', 'solo_intro']
 /** Metronome accent: the downbeat, or 2 and 4 (only in an even number of beats per bar). */
 export const ACCENTS = ['one', 'two_four']
 /** What the drummer counts out loud to start the tune. The first is the default. */
-export const COUNT_INS = ['1-2-3-4', '1-2-3-4-1-2', '1-2-1-2-3']
+export const COUNT_INS = ['1-2-3-4', '1-2-3-4-1', '1-2-3-4-1-2', '1-2-1-2-3']
 /** What a document attached to a tune is. */
 export const DOCUMENT_TYPES = ['lead_sheet', 'arrangement', 'extended_notes']
 export const SOLO_TYPES = ['solo', 'trade', 'over_head']
