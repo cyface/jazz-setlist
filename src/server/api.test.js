@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { app } from './index.jsx'
+import { createHash } from 'node:crypto'
+import { API_POLICY, FILE_POLICY } from './csp.js'
 import { MAX_DOCUMENT_BYTES, MAX_DOCUMENTS_PER_TUNE } from '../shared/documents.js'
 import { createTestEnv, sampleArrangement } from './test-env.js'
 
@@ -351,6 +353,43 @@ describe('page shell', () => {
     expect(head).toContain('document.documentElement.dataset.theme=t')
   })
 
+  it('sends a Content-Security-Policy that allows only its own files and the inline theme script', async () => {
+    const res = await app.request('http://jazz.test/', {}, t.env)
+    const csp = Object.fromEntries(
+      res.headers
+        .get('content-security-policy')
+        .split('; ')
+        .map((d) => [d.split(' ')[0], d.split(' ').slice(1)]),
+    )
+    const html = await res.text()
+    const inline = [...html.matchAll(/<script>(.*?)<\/script>/gs)].map((m) => m[1])
+    expect(inline).toHaveLength(1)
+    const hash = `'sha256-${createHash('sha256').update(inline[0]).digest('base64')}'`
+    expect(csp['script-src']).toEqual(["'self'", hash])
+    expect(csp['default-src']).toEqual(["'self'"])
+    expect(csp['object-src']).toEqual(["'none'"])
+    expect(csp['frame-ancestors']).toEqual(["'none'"])
+    expect(csp['base-uri']).toEqual(["'none'"])
+    for (const sources of Object.values(csp)) {
+      expect(sources).not.toContain("'unsafe-eval'")
+      expect(sources).not.toContain('*')
+    }
+  })
+
+  it('gives API answers, errors and refusals included, a policy that loads and runs nothing', async () => {
+    const ok = await t.api(TIM, 'GET', '/me')
+    const missing = await t.api(TIM, 'GET', '/nope')
+    const signedOut = await app.request('http://jazz.test/api/me', {}, t.env)
+    const refused = await app.request(
+      'http://jazz.test/api/setlists',
+      { method: 'POST', headers: { 'CF-Access-Authenticated-User-Email': TIM, origin: 'https://evil.example' } },
+      t.env,
+    )
+    expect([ok.status, missing.status, signedOut.status, refused.status]).toEqual([200, 404, 401, 403])
+    for (const res of [ok, missing, signedOut, refused]) expect(res.headers.get('content-security-policy')).toBe(API_POLICY)
+    expect(API_POLICY).toContain("default-src 'none'")
+  })
+
   it('returns JSON 404 for unknown API paths', async () => {
     const res = await t.api(TIM, 'GET', '/nope')
     expect(res.status).toBe(404)
@@ -387,6 +426,10 @@ describe('documents', () => {
     expect(file.headers.get('content-type')).toBe('image/png')
     expect(file.headers.get('content-disposition')).toBe("inline; filename*=UTF-8''autumn%20leaves.png")
     expect(file.headers.get('x-content-type-options')).toBe('nosniff')
+    // Opened on its own, it shows but nothing in it runs.
+    expect(file.headers.get('content-security-policy')).toBe(FILE_POLICY)
+    expect(FILE_POLICY).toContain("default-src 'none'")
+    expect(FILE_POLICY).not.toContain('script-src')
     expect(file.headers.get('cache-control')).toContain('private')
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(PNG)
   })

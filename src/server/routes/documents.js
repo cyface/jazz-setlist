@@ -6,6 +6,7 @@ import { MAX_DOCUMENT_BYTES, MAX_DOCUMENT_NAME, MAX_DOCUMENTS_PER_TUNE, formatSi
 import { documentTypeSchema, documentUpdateSchema } from '../../shared/validation.js'
 import { deleteFiles, documentAttacher, documentKey, documentsOfArrangement } from '../lib/documents.js'
 import { notFound, now, omitUserId, parseBody } from '../lib/http.js'
+import { FILE_POLICY } from '../csp.js'
 
 /** RFC 5987 `filename*` value: encodeURIComponent leaves ' ( ) * as they are, which the header doesn't allow. */
 const headerFilename = (name) => encodeURIComponent(name).replace(/['()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)
@@ -99,6 +100,7 @@ export const documentsRoutes = new Hono()
       'content-length': String(object.size),
       'content-disposition': `${disposition}; filename*=UTF-8''${headerFilename(doc.name)}`,
       'x-content-type-options': 'nosniff',
+      'content-security-policy': FILE_POLICY,
       'cache-control': 'private, max-age=31536000, immutable',
       etag: object.httpEtag,
     })

@@ -1,14 +1,14 @@
 import { playwright } from '@vitest/browser-playwright'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vitest/config'
-import { sharedConfig } from './vite.shared.js'
+import { pdfjsAssets, sharedConfig } from './vite.shared.js'
 
 const BROWSER_TESTS = 'src/client/**/*.browser.test.js'
 
 export default defineConfig({
   ...sharedConfig,
   // Compiles runes in *.svelte.js modules (e.g. lib/connection.svelte.js, imported by lib/api.js) and components.
-  plugins: [svelte()],
+  plugins: [svelte(), pdfjsAssets()],
   test: {
     projects: [
       {

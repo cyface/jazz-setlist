@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import { VitePWA } from 'vite-plugin-pwa'
-import { sharedConfig } from './vite.shared.js'
+import { pdfjsAssets, sharedConfig } from './vite.shared.js'
 
 // PWA setup follows cyface-invoice, adapted for a Hono-rendered shell (no
 // index.html): the shell links the manifest and src/client/main.js registers
@@ -80,14 +80,15 @@ const cloudflareOptions = e2e
   ? { persistState: { path: process.env.E2E_STATE ?? '.wrangler/e2e' }, config: { vars: { DEV_AUTH_EMAIL: E2E_USER } } }
   : {}
 
-// Only the browser build gets a manifest and service worker, not the Worker.
-for (const plugin of pwa) plugin.applyToEnvironment = (env) => env.name === 'client'
+// Only the browser build gets a manifest, a service worker and PDF.js's data files, not the Worker.
+const pdfjs = pdfjsAssets()
+for (const plugin of [...pwa, pdfjs]) plugin.applyToEnvironment = (env) => env.name === 'client'
 
 export default defineConfig(({ command }) => {
   if (e2e && command === 'build') throw new Error('E2E=1 is for the e2e servers only; unset it to build.')
   return {
     ...sharedConfig,
-    plugins: [svelte(), cloudflare(cloudflareOptions), pwa],
+    plugins: [svelte(), cloudflare(cloudflareOptions), pwa, pdfjs],
     environments: {
       client: {
         build: {
