@@ -11,6 +11,7 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'imag
 const INLINE_TYPES = [...IMAGE_TYPES, 'image/heic', 'image/heif', 'application/pdf']
 
 export const isImage = (doc) => IMAGE_TYPES.includes(doc.contentType)
+export const isPdf = (doc) => doc.contentType === 'application/pdf'
 export const showsInline = (contentType) => INLINE_TYPES.includes(contentType)
 
 /** Where the file itself is served from. */

@@ -3,12 +3,12 @@
   import { api } from '../lib/api.js'
   import { connection } from '../lib/connection.svelte.js'
   import { editTuneHref } from '../lib/router.js'
-  import ImageViewer from './ImageViewer.svelte'
+  import DocumentViewer from './DocumentViewer.svelte'
   import Metronome from './Metronome.svelte'
   import SoloOrder from './SoloOrder.svelte'
   import TuneBadges from './TuneBadges.svelte'
   import { LABELS } from '../../shared/attributes.js'
-  import { documentUrl, formatSize, isImage } from '../../shared/documents.js'
+  import { documentUrl, formatSize, isImage, isPdf } from '../../shared/documents.js'
 
   /** `editHref`: the Edit link, when the form should return somewhere other than this tune (a setlist).
       `ontempo(saved)`: a tempo nudged on the metronome was saved; `saved` is that tune as it is now, which
@@ -20,13 +20,19 @@
 
   let viewer = $state()
 
-  /** A plain tap opens the image in the app's viewer; Cmd/Ctrl/Shift/middle-click still opens the file. */
+  /** A plain tap opens an image or PDF in the app's viewer, since the installed app has no way back from the
+      file itself; Cmd/Ctrl/Shift/middle-click still opens the file. */
   function view(e, doc) {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     e.preventDefault()
-    viewer.open(documentUrl(doc), imageAlt(doc), `${LABELS.documentType[doc.type]} · ${doc.name}`)
+    viewer.open({
+      kind: isImage(doc) ? 'image' : 'pdf',
+      src: documentUrl(doc),
+      alt: docLabel(doc),
+      caption: `${LABELS.documentType[doc.type]} · ${doc.name}`,
+    })
   }
-  const imageAlt = (doc) => `${LABELS.documentType[doc.type]}: ${doc.name}`
+  const docLabel = (doc) => `${LABELS.documentType[doc.type]}: ${doc.name}`
 
   /** Saves nudges as tune `id`'s tempo from now on; offline they stay nudges. Bound to the id when the
       metronome is made, since it reports its last nudge as it goes away, after the next tune is shown. */
@@ -93,12 +99,18 @@
             {#if isImage(doc)}
               <figure>
                 <a href={documentUrl(doc)} target="_blank" rel="noopener" title="Open full size" onclick={(e) => view(e, doc)}>
-                  <img src={documentUrl(doc)} alt={imageAlt(doc)} loading="lazy" />
+                  <img src={documentUrl(doc)} alt={docLabel(doc)} loading="lazy" />
                 </a>
                 <figcaption>{LABELS.documentType[doc.type]} · {doc.name}</figcaption>
               </figure>
             {:else}
-              <a class="file" href={documentUrl(doc)} target="_blank" rel="noopener">
+              <a
+                class="file"
+                href={documentUrl(doc)}
+                target="_blank"
+                rel="noopener"
+                onclick={isPdf(doc) ? (e) => view(e, doc) : undefined}
+              >
                 <Icon name="document" />
                 <span>
                   <strong>{doc.name}</strong>
@@ -109,7 +121,7 @@
           </li>
         {/each}
       </ul>
-      <ImageViewer bind:this={viewer} />
+      <DocumentViewer bind:this={viewer} />
     </section>
   {/if}
 </article>

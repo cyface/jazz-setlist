@@ -2,3 +2,6 @@ allowBuilds:
   esbuild: true
   sharp: true
   workerd: true
+ignoredOptionalDependencies:
+  # pdfjs-dist uses it only to render in Node; the app runs PDF.js in the browser.
+  - "@napi-rs/canvas"

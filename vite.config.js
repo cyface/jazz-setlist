@@ -31,8 +31,9 @@ const pwa = VitePWA({
     // A new release's worker takes over open pages at once (main.js then reloads them once, held while the
     // metronome plays), and a first install controls the page without a reload, so it works offline right away.
     // The plugin sets these for autoUpdate only when it injects the registration; main.js registers /sw.js itself.
-    // Safe because the client has no lazy chunks: a page not reloaded yet (metronome playing) never asks for a file
-    // the new worker dropped from the precache. Code-splitting would need a fallback for a failed import().
+    // The client's one lazy chunk is PDF.js (lib/pdf-render.js, loaded when a PDF is opened). A page not reloaded yet
+    // (metronome playing) can ask for a chunk the new release dropped; DocumentViewer then says to reload the app.
+    // The PDF.js worker (.mjs) isn't precached: it is fetched only with a PDF, which needs the network anyway.
     skipWaiting: true,
     clientsClaim: true,
     globPatterns: ['**/*.{js,css,png,svg,ico,woff2}'],
@@ -95,7 +96,9 @@ export default defineConfig(({ command }) => {
             output: {
               entryFileNames: 'assets/[name].js',
               chunkFileNames: 'assets/[name]-[hash].js',
-              assetFileNames: 'assets/[name][extname]',
+              // The PDF.js worker gets a hash, so a browser-cached old worker never meets a newer PDF.js.
+              assetFileNames: ({ names }) =>
+                names?.[0]?.startsWith('pdf.worker') ? 'assets/[name]-[hash][extname]' : 'assets/[name][extname]',
             },
           },
         },
