@@ -132,6 +132,7 @@ describe('arrangements', () => {
       accent: 'two_four',
       countIn: '1-2-1-2-3',
     })
+    expect(await createArrangement(TIM, { countIn: '1-2-3-4-1' })).toMatchObject({ countIn: '1-2-3-4-1' })
     const res = await t.api(TIM, 'POST', '/arrangements', sampleArrangement({ accent: 'three', countIn: '1-2' }))
     expect((await res.json()).issues.map((i) => i.path)).toEqual(['accent', 'countIn'])
   })

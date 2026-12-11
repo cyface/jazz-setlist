@@ -84,6 +84,15 @@ describe('ArrangementEditPage fields', () => {
     )
   })
 
+  it('offers the 1-2-3-4-1 count-in and saves it', async () => {
+    const screen = await render(ArrangementEditPage, { id: SO_WHAT.id })
+    await screen.getByText('1-2-3-4-1', { exact: true }).click()
+    await screen.getByRole('button', { name: 'Save' }).click()
+
+    await expect.poll(() => api.updateArrangement.mock.calls.length).toBe(1)
+    expect(api.updateArrangement).toHaveBeenCalledWith(SO_WHAT.id, expect.objectContaining({ countIn: '1-2-3-4-1' }))
+  })
+
   it("doesn't keep the 'come in at' cue as the solo intro", async () => {
     vi.mocked(api.getArrangement).mockResolvedValue({ ...SO_WHAT, drumsEntry: 'later', drumsEntryNote: 'bridge' })
     const screen = await render(ArrangementEditPage, { id: SO_WHAT.id })
