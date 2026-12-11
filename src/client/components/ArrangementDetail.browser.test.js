@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-svelte'
+import { userEvent } from 'vitest/browser'
 import ArrangementDetail from './ArrangementDetail.svelte'
 import { api } from '../lib/api.js'
 import { connection } from '../lib/connection.svelte.js'
@@ -22,6 +23,29 @@ describe('ArrangementDetail documents', () => {
 
     const file = screen.getByRole('link', { name: /chart\.pdf\s+Arrangement\s+·\s+3\.4 MB/ })
     await expect.element(file).toHaveAttribute('href', fileUrl(CHART))
+  })
+
+  it('opens an image in the app with a way to close it, instead of leaving for the file', async () => {
+    const screen = await render(ArrangementDetail, { arrangement: { ...SO_WHAT, documents: [SHEET] } })
+    const hash = location.hash
+
+    await screen.getByRole('link', { name: 'Lead sheet: so what.png' }).click()
+    const viewer = screen.getByRole('dialog', { name: 'Lead sheet · so what.png' })
+    await expect.element(viewer).toBeVisible()
+    await expect.element(viewer.getByRole('img', { name: 'Lead sheet: so what.png' })).toHaveAttribute('src', fileUrl(SHEET))
+    expect(location.hash).toBe(hash)
+
+    await viewer.getByRole('button', { name: 'Close' }).click()
+    await expect.element(viewer).not.toBeInTheDocument()
+  })
+
+  it('closes the image viewer with Escape', async () => {
+    const screen = await render(ArrangementDetail, { arrangement: { ...SO_WHAT, documents: [SHEET] } })
+    await screen.getByRole('link', { name: 'Lead sheet: so what.png' }).click()
+    const viewer = screen.getByRole('dialog')
+    await expect.element(viewer).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(viewer).not.toBeInTheDocument()
   })
 
   it('has no Documents section for a tune without any, or one saved before documents existed', async () => {

@@ -3,6 +3,7 @@
   import { api } from '../lib/api.js'
   import { connection } from '../lib/connection.svelte.js'
   import { editTuneHref } from '../lib/router.js'
+  import ImageViewer from './ImageViewer.svelte'
   import Metronome from './Metronome.svelte'
   import SoloOrder from './SoloOrder.svelte'
   import TuneBadges from './TuneBadges.svelte'
@@ -16,6 +17,16 @@
 
   // A tune saved for offline use before documents existed has none.
   const documents = $derived(arrangement.documents ?? [])
+
+  let viewer = $state()
+
+  /** A plain tap opens the image in the app's viewer; Cmd/Ctrl/Shift/middle-click still opens the file. */
+  function view(e, doc) {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    viewer.open(documentUrl(doc), imageAlt(doc), `${LABELS.documentType[doc.type]} · ${doc.name}`)
+  }
+  const imageAlt = (doc) => `${LABELS.documentType[doc.type]}: ${doc.name}`
 
   /** Saves nudges as tune `id`'s tempo from now on; offline they stay nudges. Bound to the id when the
       metronome is made, since it reports its last nudge as it goes away, after the next tune is shown. */
@@ -81,8 +92,8 @@
           <li>
             {#if isImage(doc)}
               <figure>
-                <a href={documentUrl(doc)} target="_blank" rel="noopener" title="Open full size">
-                  <img src={documentUrl(doc)} alt="{LABELS.documentType[doc.type]}: {doc.name}" loading="lazy" />
+                <a href={documentUrl(doc)} target="_blank" rel="noopener" title="Open full size" onclick={(e) => view(e, doc)}>
+                  <img src={documentUrl(doc)} alt={imageAlt(doc)} loading="lazy" />
                 </a>
                 <figcaption>{LABELS.documentType[doc.type]} · {doc.name}</figcaption>
               </figure>
@@ -98,6 +109,7 @@
           </li>
         {/each}
       </ul>
+      <ImageViewer bind:this={viewer} />
     </section>
   {/if}
 </article>
