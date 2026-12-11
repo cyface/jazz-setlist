@@ -181,3 +181,24 @@ export function tapTempo(taps, now) {
   const avg = (recent.at(-1) - recent[0]) / (recent.length - 1)
   return { taps: recent, bpm: Math.round(60000 / avg) }
 }
+
+/** A held pedal or key sends Space again and again (the STOMP Mini every 250 ms), as key repeats or as
+    separate presses. Only a press at least this long after the previous Space press toggles. */
+export const SPACE_REPEAT_MS = 300
+
+/** Whether a Space key event is the metronome's start/stop: anywhere, a focused button included, except
+    while typing in a field or inside a pop-up menu (a `dialog` or `[role="menu"]`), where Space keeps its
+    own meaning. */
+export function isStartStopKey(e) {
+  if (e.code !== 'Space' && e.key !== ' ') return false
+  const target = e.target
+  if (typeof target?.closest !== 'function') return true
+  return !target.isContentEditable && !target.closest('input, textarea, select, dialog, [role="menu"]')
+}
+
+/** Whether this Space press toggles start/stop: not a key repeat, and not within SPACE_REPEAT_MS of the
+    previous Space press (`last`, an event timeStamp in ms, or undefined), toggled or not, so a held
+    pedal's presses every 250 ms toggle once. */
+export function spaceToggles(e, last) {
+  return !e.repeat && (last === undefined || e.timeStamp - last >= SPACE_REPEAT_MS)
+}
