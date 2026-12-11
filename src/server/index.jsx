@@ -5,9 +5,16 @@ import { arrangementsRoutes } from './routes/arrangements.js'
 import { documentsRoutes } from './routes/documents.js'
 import { meRoutes } from './routes/me.js'
 import { setlistsRoutes } from './routes/setlists.js'
+import { API_POLICY, shellPolicy } from './csp.js'
 import { Shell } from './shell.jsx'
 
 export const app = new Hono()
+
+// Nothing the API answers is a page (a document file sets its own policy).
+app.use('/api/*', async (c, next) => {
+  await next()
+  if (!c.res.headers.has('content-security-policy')) c.res.headers.set('content-security-policy', API_POLICY)
+})
 
 // Another site can't send JSON to the API without a CORS preflight, but it can post a form (a document upload is
 // one) with the user's Access cookie. Browsers put Origin on every such request, so a change from another origin
@@ -26,9 +33,10 @@ app.route('/api/arrangements/:arrangementId/documents', documentsRoutes)
 app.route('/api/setlists', setlistsRoutes)
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
 
-app.get('*', (c) =>
-  c.html('<!doctype html>' + <Shell dev={import.meta.env.DEV} version={__APP_VERSION__} />),
-)
+app.get('*', async (c) => {
+  c.header('content-security-policy', await shellPolicy({ dev: import.meta.env.DEV }))
+  return c.html('<!doctype html>' + <Shell dev={import.meta.env.DEV} version={__APP_VERSION__} />)
+})
 
 app.onError((err, c) => {
   if (err instanceof HTTPException) {

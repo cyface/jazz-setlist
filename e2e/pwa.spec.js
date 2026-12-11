@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.js'
-import { pdfBytes } from '../src/client/test/fixtures.js'
+import { JPX_BOX, pdfBytes } from '../src/client/test/fixtures.js'
 
 /** Loads `path` and waits until the service worker controls the page (a first visit installs it; it claims the page). */
 async function underServiceWorker(page, path) {
@@ -129,10 +129,10 @@ test('a document opened in its own tab is not kept in the service worker cache',
   expect(cached.filter((path) => path.startsWith('/api/'))).toEqual([])
 })
 
-test("a PDF opens in the app's viewer, every page drawn by PDF.js from the production build", async ({ page, data }) => {
+test("a PDF opens in the app's viewer, every page drawn by PDF.js from the production build, scanned ones too", async ({ page, data }) => {
   const tune = await data.tune('Charted')
   const upload = await page.request.post(`/api/arrangements/${tune.id}/documents`, {
-    multipart: { type: 'arrangement', file: { name: 'chart.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdfBytes(2)) } },
+    multipart: { type: 'arrangement', file: { name: 'chart.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdfBytes(2, { jpx: JPX_BOX })) } },
   })
   expect(upload.status()).toBe(201)
 
@@ -140,6 +140,11 @@ test("a PDF opens in the app's viewer, every page drawn by PDF.js from the produ
   await page.getByRole('link', { name: /chart\.pdf/ }).click()
   const viewer = page.getByRole('dialog', { name: 'Arrangement · chart.pdf' })
   await expect(viewer.getByRole('img', { name: 'Page 2 of 2' })).toBeVisible()
+  // Page 1 is a scan (JPEG 2000, decoded by PDF.js's WebAssembly decoder): its black box fills the middle.
+  const middle = await viewer
+    .getByRole('img', { name: 'Page 1 of 2' })
+    .evaluate((canvas) => [...canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data])
+  expect(middle).toEqual([0, 0, 0, 255])
   expect(new URL(page.url()).hash).toBe(`#/arrangements/${tune.id}`)
 
   await viewer.getByRole('button', { name: 'Close' }).click()

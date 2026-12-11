@@ -27,6 +27,14 @@ async function json(response) {
  * so every test starts from an empty account.
  */
 export const test = base.extend({
+  /** Fails a test whose page broke the Content-Security-Policy: Chromium logs every refusal to the console. */
+  page: async ({ page }, use) => {
+    const refused = []
+    page.on('console', (message) => /Content.Security.Policy/i.test(message.text()) && refused.push(message.text()))
+    await use(page)
+    expect(refused, 'Content-Security-Policy violations').toEqual([])
+  },
+
   data: async ({ request }, use) => {
     const made = { tunes: [], setlists: [] }
     const data = {
