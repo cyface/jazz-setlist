@@ -16,7 +16,7 @@ export const canvasWidth = (cssWidth, pixelRatio) => Math.min(Math.round(cssWidt
     with the page count. `signal` aborting (the viewer closed) stops loading and drawing, and rejects. */
 export async function renderPdf(url, container, { signal } = {}) {
   signal?.throwIfAborted()
-  const task = getDocument({ url, withCredentials: true })
+  const task = getDocument({ url })
   const stop = () => task.destroy()
   signal?.addEventListener('abort', stop, { once: true })
   try {
