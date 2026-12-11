@@ -7,6 +7,16 @@ import { connection } from '../lib/connection.svelte.js'
 import { AUTUMN_LEAVES, SO_WHAT, document } from '../test/fixtures.js'
 
 vi.mock('../lib/api.js', () => ({ api: { setTempo: vi.fn() } }))
+// PDF.js itself is tested in lib/pdf-render.browser.test.js; here a page is a plain canvas.
+const { renderPdf } = vi.hoisted(() => ({ renderPdf: vi.fn() }))
+vi.mock('../lib/pdf-render.js', () => ({ renderPdf }))
+const drawPages = async (url, container) => {
+  const canvas = Object.assign(window.document.createElement('canvas'), { width: 100, height: 130 })
+  canvas.setAttribute('role', 'img')
+  canvas.setAttribute('aria-label', 'Page 1 of 1')
+  container.append(canvas)
+  return 1
+}
 
 const SHEET = document(SO_WHAT.id, 'so what.png')
 const CHART = document(SO_WHAT.id, 'chart.pdf', { type: 'arrangement', contentType: 'application/pdf', size: 3.4 * 1024 * 1024 })
@@ -46,6 +56,40 @@ describe('ArrangementDetail documents', () => {
     await expect.element(viewer).toBeVisible()
     await userEvent.keyboard('{Escape}')
     await expect.element(viewer).not.toBeInTheDocument()
+  })
+
+  it('opens a PDF in the app, its pages drawn there, with a way to close it', async () => {
+    renderPdf.mockReset().mockImplementation(drawPages)
+    const screen = await render(ArrangementDetail, { arrangement: { ...SO_WHAT, documents: [CHART] } })
+    const hash = location.hash
+
+    await screen.getByRole('link', { name: /chart\.pdf/ }).click()
+    const viewer = screen.getByRole('dialog', { name: 'Arrangement · chart.pdf' })
+    await expect.element(viewer.getByRole('img', { name: 'Page 1 of 1' })).toBeVisible()
+    expect(renderPdf).toHaveBeenCalledWith(fileUrl(CHART), expect.any(HTMLElement), expect.anything())
+    expect(location.hash).toBe(hash)
+
+    await viewer.getByRole('button', { name: 'Close' }).click()
+    await expect.element(viewer).not.toBeInTheDocument()
+    expect(renderPdf.mock.calls[0][2].signal.aborted).toBe(true)
+  })
+
+  it("says so when a PDF can't be opened", async () => {
+    renderPdf.mockReset().mockRejectedValue(new Error('Failed to fetch'))
+    const screen = await render(ArrangementDetail, { arrangement: { ...SO_WHAT, documents: [CHART] } })
+    await screen.getByRole('link', { name: /chart\.pdf/ }).click()
+    await expect.element(screen.getByRole('alert').getByText(/Couldn't open this PDF/)).toBeVisible()
+  })
+
+  it('leaves other files as plain links', async () => {
+    renderPdf.mockReset()
+    const notes = document(SO_WHAT.id, 'notes.docx', { type: 'extended_notes', contentType: 'application/msword' })
+    const screen = await render(ArrangementDetail, { arrangement: { ...SO_WHAT, documents: [notes] } })
+    const link = screen.getByRole('link', { name: /notes\.docx/ })
+    link.element().addEventListener('click', (e) => e.preventDefault()) // don't open a tab
+    await link.click()
+    await expect.element(screen.getByRole('dialog')).not.toBeInTheDocument()
+    expect(renderPdf).not.toHaveBeenCalled()
   })
 
   it('has no Documents section for a tune without any, or one saved before documents existed', async () => {
